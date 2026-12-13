@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Intrigue</title>
+  <meta name="theme-color" content="#07080D">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Intrigue</h1>
+    <button data-tab="settings" aria-label="Réglages"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+  </header>
+  <nav>
+    <button data-tab="watch">À voir</button>
+    <button data-tab="soon">Bientôt</button>
+    <button data-tab="list">Ma liste</button>
+    <button data-tab="reco">Découvrir</button>
+  </nav>
+
+  <main>
+  <p id="status"></p>
+
+  <section id="watch"><div id="hero"></div><div id="next"></div></section>
+
+  <section id="soon"><h2>Bientôt</h2><div class="grid"></div></section>
+
+  <section id="list"><h2>Ma liste</h2>
+    <form id="search">
+      <input type="search" placeholder="Ajouter une série ou un film" required>
+      <button class="primaire">Chercher</button>
+    </form>
+    <div id="results" class="grid"></div>
+    <h2>Suivis</h2>
+    <select id="filter">
+      <option value="">Tout</option>
+      <option>En cours</option>
+      <option>À commencer</option>
+      <option>À jour</option>
+      <option>Terminée</option>
+      <option>En pause</option>
+      <option>Abandonnée</option>
+      <option>Film à voir</option>
+      <option>Film vu</option>
+    </select>
+    <div id="library" class="grid"></div>
+  </section>
+
+  <section id="reco"><h2>Pour toi</h2><div class="grid"></div></section>
+
+  <section id="settings"><h2>Réglages</h2>
+    <label>Clé API TMDB
+      <input id="key" type="password" autocomplete="off">
+    </label>
+    <label>Importer l'export Trakt (.zip)
+      <input id="trakt" type="file" accept=".zip">
+    </label>
+    <button id="backup">Sauvegarder mes données</button>
+    <label>Restaurer une sauvegarde
+      <input id="restore" type="file" accept=".json">
+    </label>
+    <p><small>This product uses the TMDB API but is not endorsed or certified by TMDB.</small></p>
+  </section>
+
+  </main>
+
+  <dialog id="detail"></dialog>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
