@@ -15,7 +15,10 @@
 <body>
   <header>
     <h1>Intrigue</h1>
-    <button data-tab="settings" aria-label="Réglages"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+    <div>
+      <button data-tab="stats" aria-label="Statistiques"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg></button>
+  <button data-tab="settings" aria-label="Réglages"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+    </div>
   </header>
   <nav>
     <button data-tab="watch">À voir</button>
@@ -54,7 +57,21 @@
 
   <section id="reco"><h2>Pour toi</h2><div class="grid"></div></section>
 
+  <section id="stats"><h2>Mes statistiques</h2><div class="tiles"></div><h2>Mes genres</h2><div class="genres"></div></section>
+
   <section id="settings"><h2>Réglages</h2>
+    <h3>Synchro téléphone et PC</h3>
+    <form id="login">
+      <input id="email" type="email" placeholder="E-mail de ton compte Allure" required autocomplete="email">
+      <input id="password" type="password" placeholder="Mot de passe" required autocomplete="current-password">
+      <button class="primaire">Se connecter</button>
+    </form>
+    <div id="account" hidden>
+      <p id="who"></p>
+      <p id="last"></p>
+      <button id="syncnow">Synchroniser</button>
+      <button id="logout">Se déconnecter</button>
+    </div>
     <label>Clé API TMDB
       <input id="key" type="password" autocomplete="off">
     </label>
@@ -73,6 +90,8 @@
   <dialog id="detail"></dialog>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
   <script src="app.js"></script>
+  <script src="sync.js"></script>
 </body>
 </html>

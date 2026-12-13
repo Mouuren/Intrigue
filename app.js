@@ -6,7 +6,26 @@ const frDate = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { day: 'n
 // clé "tv:123" ou "movie:456"
 // watched : { "1x2": [dates] } pour une série, { film: [dates] } pour un film (0 = date inconnue)
 let lib = migrate(JSON.parse(localStorage.getItem('lib') || '{}'));
-const save = () => localStorage.setItem('lib', JSON.stringify(lib));
+// gone : titres retirés ; hidden : recommandations refusées (avec la date, pour la synchro)
+const extra = { gone: {}, hidden: {}, ...JSON.parse(localStorage.getItem('extra') || '{}') };
+const signatures = () => Object.fromEntries(Object.entries(lib)
+  .map(([k, i]) => [k, JSON.stringify([i.watched, i.rating, i.status, i.muted])]));
+let known = signatures();
+
+function store() {
+  known = signatures();
+  localStorage.setItem('lib', JSON.stringify(lib));
+  localStorage.setItem('extra', JSON.stringify(extra));
+}
+
+// date ce qui a changé, enregistre puis synchronise
+function save() {
+  const now = Date.now();
+  for (const [k, sig] of Object.entries(signatures())) if (known[k] !== sig) lib[k].updated = now;
+  for (const k in known) if (!lib[k]) extra.gone[k] = now;
+  store();
+  if (typeof syncSoon === 'function') syncSoon();
+}
 const status = msg => $('#status').textContent = msg;
 
 function el(tag, props = {}, ...children) {
@@ -80,6 +99,8 @@ function fill(item, d) {
   item.poster = d.poster_path;
   item.backdrop = d.backdrop_path || null;
   item.genres = (d.genres || []).map(g => g.id);
+  item.genreNames = (d.genres || []).map(g => g.name);
+  item.runtime = d.runtime || d.episode_run_time?.[0] || d.last_episode_to_air?.runtime || (item.type === 'tv' ? 40 : 110);
   if (item.type === 'tv') {
     const n = d.next_episode_to_air;
     const l = d.last_episode_to_air;
@@ -94,7 +115,7 @@ function fill(item, d) {
 }
 
 async function refresh() {
-  const old = Object.values(lib).filter(i => !i.checked || i.backdrop === undefined || (i.type === 'tv' && !i.seasons) || Date.now() - i.checked > 12 * 3600e3);
+  const old = Object.values(lib).filter(i => !i.checked || i.runtime === undefined || (i.type === 'tv' && !i.seasons) || Date.now() - i.checked > 12 * 3600e3);
   let done = 0;
   await each(old, async item => {
     try {
@@ -136,10 +157,19 @@ function progress(i) {
     el('i', { style: `width:${total ? 100 * seen / total : 0}%` }));
 }
 
+// gardée en mémoire 1 h pour ne pas la redemander à chaque retour sur "À voir"
+const seasonCache = {};
+function season(id, n) {
+  const k = id + '/' + n;
+  if (!(Date.now() - seasonCache[k]?.time < 3600e3))
+    seasonCache[k] = { time: Date.now(), data: tmdb(`/tv/${id}/season/${n}`).catch(e => { delete seasonCache[k]; throw e; }) };
+  return seasonCache[k].data;
+}
+
 async function nextEpisode(i) {
   for (const [n, count] of i.seasons || []) {
     if (seenIn(i, n) >= airedIn(i, n, count)) continue;
-    const { episodes } = await tmdb(`/tv/${i.id}/season/${n}`);
+    const { episodes } = await season(i.id, n);
     const e = episodes.find(e => e.air_date && e.air_date <= today() && !i.watched[`${n}x${e.episode_number}`]);
     if (e) return { item: i, code: `${n}x${e.episode_number}`, label: `S${n} E${e.episode_number} · ${e.name}${e.runtime ? ` · ${e.runtime} min` : ''}` };
   }
@@ -173,7 +203,9 @@ function seenButton(item, code, text) {
 }
 
 async function renderWatch() {
-  const items = Object.values(lib).filter(i => i.type === 'tv' && state(i) === 'En cours');
+  // les 30 séries regardées le plus récemment
+  const items = Object.values(lib).filter(i => i.type === 'tv' && state(i) === 'En cours')
+    .sort((a, b) => (b.last || 0) - (a.last || 0)).slice(0, 30);
   const found = [];
   await each(items, async i => {
     const next = await nextEpisode(i);
@@ -197,7 +229,7 @@ async function renderWatch() {
 
 function renderSoon() {
   const items = Object.values(lib)
-    .filter(i => i.next && i.next.date >= today() && !['Film vu', 'Abandonnée'].includes(state(i)))
+    .filter(i => i.next && !i.muted && i.next.date >= today() && !['Film vu', 'Abandonnée'].includes(state(i)))
     .sort((a, b) => a.next.date.localeCompare(b.next.date));
   $('#soon .grid').replaceChildren(...items.map(i => mine(i, `${i.next.label} · ${frDate(i.next.date)}`, countdown(i.next.date))));
   if (!items.length) status('Aucune sortie annoncée dans ta liste.');
@@ -229,7 +261,7 @@ async function renderReco() {
     const { results } = await tmdb(`/${seed.type}/${seed.id}/recommendations`);
     for (const r of results) {
       const k = seed.type + ':' + r.id;
-      if (lib[k]) continue;
+      if (lib[k] || extra.hidden[k]) continue;
       found[k] ||= { ...r, type: seed.type, score: 0, because: seed.title };
       found[k].score += weight(seed);
     }
@@ -238,14 +270,55 @@ async function renderReco() {
   // bonus : genres que tu regardes le plus, puis note publique
   const total = r => r.score + 3 * Math.max(0, ...r.genre_ids.map(g => (taste[g] || 0) / max)) + r.vote_average / 5;
   const best = Object.values(found).sort((a, b) => total(b) - total(a)).slice(0, 30);
-  grid.replaceChildren(...best.map(r =>
-    card(r.type, r.id, r.name || r.title, r.poster_path, 'Parce que : ' + r.because)));
+  grid.replaceChildren(...best.map(r => {
+    const node = card(r.type, r.id, r.name || r.title, r.poster_path, 'Parce que : ' + r.because);
+    node.querySelector('.poster').append(el('button', {
+      textContent: '✕',
+      ariaLabel: 'Pas intéressée',
+      title: 'Pas intéressée',
+      onclick: e => {
+        e.stopPropagation();
+        extra.hidden[r.type + ':' + r.id] = Date.now();
+        save();
+        node.remove();
+      }
+    }));
+    return node;
+  }));
   status('');
+}
+
+function renderStats() {
+  const items = Object.values(lib);
+  const year = new Date().getFullYear();
+  let episodes = 0, movies = 0, minutes = 0, thisYear = 0;
+  const genres = {};
+  for (const i of items) {
+    const all = Object.values(i.watched);
+    if (!all.length) continue;
+    if (i.type === 'tv') episodes += all.length;
+    else movies++;
+    for (const plays of all) {
+      minutes += plays.length * (i.runtime || 40);
+      thisYear += plays.filter(d => d && new Date(d).getFullYear() === year).length;
+    }
+    for (const g of i.genreNames || []) genres[g] = (genres[g] || 0) + 1;
+  }
+  const tile = (value, label) => el('div', {}, el('b', { textContent: value.toLocaleString('fr-FR') }), label);
+  $('#stats .tiles').replaceChildren(
+    tile(Math.round(minutes / 1440), 'jours devant l\'écran (environ)'),
+    tile(episodes, 'épisodes vus'),
+    tile(movies, 'films vus'),
+    tile(items.filter(i => i.type === 'tv').length, 'séries suivies'),
+    tile(thisYear, 'visionnages en ' + year));
+  const top = Object.entries(genres).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  $('#stats .genres').replaceChildren(...top.map(([name, n]) => el('div', {}, `${name} · ${n}`,
+    el('div', { className: 'barre' }, el('i', { style: `width:${100 * n / top[0][1]}%` })))));
 }
 
 async function open(type, id) {
   try {
-    const d = await tmdb(`/${type}/${id}`);
+    const d = await tmdb(`/${type}/${id}`, { append_to_response: 'watch/providers' });
     const k = type + ':' + id;
     if (lib[k]) { fill(lib[k], d); save(); }
     drawDetail(type, d);
@@ -260,6 +333,15 @@ function seenText(plays) {
   const last = Math.max(...plays);
   const date = last ? 'le ' + frDate(new Date(last).toLocaleDateString('sv')) : '(date inconnue)';
   return `vu ${date}${plays.length > 1 ? ` (${plays.length} fois)` : ''}`;
+}
+
+// abonnements en France
+function providers(d) {
+  const fr = d['watch/providers']?.results?.FR || {};
+  const all = [...(fr.flatrate || []), ...(fr.free || [])];
+  return el('div', { className: 'plateformes' },
+    ...all.map(p => el('img', { src: 'https://image.tmdb.org/t/p/w92' + p.logo_path, alt: p.provider_name, title: p.provider_name })),
+    el('small', { textContent: all.length ? 'Disponibilité : JustWatch' : 'Pas trouvé en streaming par abonnement en France.' }));
 }
 
 function drawDetail(type, d) {
@@ -302,7 +384,10 @@ function drawDetail(type, d) {
       el('option', { textContent: 'En pause' }),
       el('option', { textContent: 'Abandonnée' }));
     select.value = item.status || '';
-    actions.append(select);
+    actions.append(select, el('button', {
+      textContent: item.muted ? 'Afficher dans Bientôt' : 'Masquer de Bientôt',
+      onclick: () => { item.muted = !item.muted; update(); }
+    }));
   }
 
   const box = $('#detail');
@@ -311,6 +396,7 @@ function drawDetail(type, d) {
     ...(d.backdrop_path ? [el('img', { className: 'banniere', src: 'https://image.tmdb.org/t/p/w780' + d.backdrop_path, alt: '' })] : []),
     el('h2', { textContent: d.name || d.title }),
     el('p', { textContent: d.overview || 'Pas de résumé.' }),
+    providers(d),
     actions);
   if (plays) box.append(el('p', { textContent: seenText(plays) }));
 
@@ -387,11 +473,12 @@ async function importTrakt(file) {
   const ids = new Set();
   let skipped = 0;
 
-  // l'historique d'abord : il contient toutes les dates
+  // l'historique d'abord (il contient toutes les dates), les séries masquées à la fin
+  const rank = n => n.includes('history') ? 0 : n.startsWith('hidden') ? 2 : 1;
   const files = Object.values(zip.files)
     .map(f => ({ f, name: f.name.split('/').pop().toLowerCase() }))
-    .filter(({ name }) => /^(watched|ratings|watchlist|lists-watchlist|history).*\.json$/.test(name))
-    .sort((a, b) => b.name.includes('history') - a.name.includes('history'));
+    .filter(({ name }) => /^(watched|ratings|watchlist|lists-watchlist|history|hidden-calendar).*\.json$/.test(name))
+    .sort((a, b) => rank(a.name) - rank(b.name));
 
   for (const { f, name } of files) {
     const rows = JSON.parse(await f.async('string'));
@@ -401,6 +488,11 @@ async function importTrakt(file) {
       const type = row.movie ? 'movie' : 'tv';
       const media = row.movie || row.show;
       if (!media?.ids?.tmdb) { skipped++; continue; }
+      if (name.startsWith('hidden')) {
+        const known = lib[type + ':' + media.ids.tmdb];
+        if (known) known.muted = true;
+        continue;
+      }
 
       const i = entry(type, media.ids.tmdb, media.title);
       ids.add(type + ':' + i.id);
@@ -453,7 +545,7 @@ $('#restore').onchange = async e => {
 };
 
 $('#key').value = localStorage.getItem('key') || '';
-$('#key').onchange = e => localStorage.setItem('key', e.target.value.trim());
+$('#key').onchange = e => { localStorage.setItem('key', e.target.value.trim()); save(); };
 
 async function go(tab) {
   tab ||= localStorage.getItem('key') ? 'watch' : 'settings';
@@ -465,6 +557,7 @@ async function go(tab) {
     if (tab === 'watch') { await refresh(); await renderWatch(); }
     if (tab === 'soon') { await refresh(); renderSoon(); }
     if (tab === 'list') renderList();
+    if (tab === 'stats') { await refresh(); renderStats(); }
     if (tab === 'reco') await renderReco();
   } catch (e) {
     status(e.message);
