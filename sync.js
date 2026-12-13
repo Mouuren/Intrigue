@@ -20,7 +20,7 @@ function merge(remote) {
     const mine = lib[k];
     if (!mine) lib[k] = theirs;
     else if ((theirs.updated || 0) > (mine.updated || 0)) {
-      delete mine.rating; delete mine.status; delete mine.muted;
+      delete mine.rating; delete mine.status; delete mine.muted; delete mine.rewatch; delete mine.favs;
       Object.assign(mine, theirs);
     } else if ((theirs.updated || 0) === (mine.updated || 0)) {
       for (const [code, plays] of Object.entries(theirs.watched))
@@ -28,8 +28,12 @@ function merge(remote) {
       mine.rating ??= theirs.rating;
       mine.status ??= theirs.status;
       mine.muted ??= theirs.muted;
+      mine.rewatch ??= theirs.rewatch;
+      mine.favs ??= theirs.favs;
     }
   }
+  for (const [id, theirs] of Object.entries(remote.extra?.lists || {}))
+    if (!extra.lists[id] || theirs.updated > extra.lists[id].updated) extra.lists[id] = theirs;
   for (const k in lib) if (extra.gone[k] >= (lib[k].updated || 0)) delete lib[k];
 }
 
@@ -38,8 +42,8 @@ async function pushPull() {
   const { data: row, error } = await db.from('intrigue').select('data').maybeSingle();
   if (error) throw error;
 
-  const view = () => JSON.stringify([signatures(), extra.hidden, localStorage.getItem('key')]);
-  const before = view();
+  const snapshot = () => JSON.stringify([signatures(), extra.hidden, extra.lists, localStorage.getItem('key')]);
+  const before = snapshot();
   if (row) {
     merge(row.data);
     if (row.data.key && !localStorage.getItem('key')) {
@@ -53,7 +57,7 @@ async function pushPull() {
   const res = await db.from('intrigue').upsert({ user_id: user.id, data, updated_at: new Date().toISOString() });
   if (res.error) throw res.error;
   $('#last').textContent = 'Dernière synchro à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  if (view() !== before && !$('#detail').open) go(location.hash.slice(1));
+  if (snapshot() !== before) refreshView();
 }
 
 // les synchros se suivent, jamais deux en même temps

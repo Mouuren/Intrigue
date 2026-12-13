@@ -24,7 +24,6 @@ nav button.active { background: #fff; color: #111; }
 
 section { display: none; }
 section.active { display: block; animation: entree .35s ease; }
-section:not(#watch) { padding-top: calc(env(safe-area-inset-top) + 56px); }
 @keyframes entree { from { opacity: 0; transform: translateY(8px); } }
 
 .hero { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: min(56vh, 560px); min-height: 380px; padding: 20px; text-align: center; cursor: pointer; }
@@ -35,7 +34,7 @@ section:not(#watch) { padding-top: calc(env(safe-area-inset-top) + 56px); }
 .hero p { margin-top: 10px; opacity: .8; }
 .hero .actions { display: flex; justify-content: center; gap: 10px; margin-top: 16px; }
 
-.rail { display: flex; gap: 12px; overflow-x: auto; padding: 0 20px 6px; scroll-snap-type: x proximity; scroll-padding: 0 20px; scrollbar-width: none; }
+.rail { display: flex; overscroll-behavior-x: contain; gap: 12px; overflow-x: auto; padding: 0 20px 6px; scroll-snap-type: x proximity; scroll-padding: 0 20px; scrollbar-width: none; }
 .rail .card { width: 140px; flex-shrink: 0; scroll-snap-align: start; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 20px 12px; padding: 0 20px; }
 .card { cursor: pointer; }
@@ -95,12 +94,56 @@ header div { display: flex; gap: 10px; }
 #login button { margin: 0; }
 #account p { margin-bottom: 10px; }
 #account button { margin-right: 0; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; padding: 0 20px; }
-.tiles div { padding: 18px; border-radius: 20px; background: var(--carte); color: var(--doux); }
-.tiles b { display: block; font-size: 2.2rem; font-weight: 800; line-height: 1.1; color: #fff; }
-.genres { padding: 0 20px; }
-.genres div { margin-bottom: 14px; }
-.genres .barre { position: static; height: 8px; margin-top: 6px; border-radius: 9px; overflow: hidden; }
 .plateformes { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; }
 .plateformes img { width: 44px; height: 44px; border-radius: 12px; }
 .plateformes small { width: 100%; color: var(--doux); }
+
+/* ---------- accueil et navigation ---------- */
+[hidden] { display: none !important; }
+header div { align-items: center; }
+#streak { padding: 9px 14px; border-radius: 99px; background: rgba(28, 30, 41, .8); font-weight: 800; }
+section:not(#home) { padding-top: calc(env(safe-area-inset-top) + 72px); }
+.vide { display: grid; justify-items: center; gap: 8px; padding: calc(env(safe-area-inset-top) + 90px) 20px 10px; }
+.titre { display: flex; align-items: center; gap: 8px; padding-right: 14px; }
+.titre h2 { flex: 1; }
+.fleche { display: none; }
+@media (hover: hover) and (pointer: fine) { .fleche { display: inline-block; } }
+button.lien { padding: 8px; min-height: 0; background: none; box-shadow: none; color: var(--accent); font-size: .9rem; }
+.poster .plus { position: absolute; top: 8px; right: 8px; bottom: auto; width: 44px; height: 44px; padding: 0; background: #fff; color: #111; font-size: 1.5rem; line-height: 1; }
+.sans-image { position: absolute; inset: 0; display: grid; place-items: center; padding: 10px; text-align: center; color: var(--doux); }
+
+/* ---------- puces de filtre ---------- */
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 0 20px 14px; scrollbar-width: none; }
+.chips button { flex-shrink: 0; min-height: 38px; padding: 8px 16px; background: none; box-shadow: inset 0 0 0 1px var(--verre); font-weight: 400; }
+.chips button.actif { background: #fff; color: #111; font-weight: 600; }
+@media (hover: hover) and (pointer: fine) { .chips { flex-wrap: wrap; } }
+#search { margin-bottom: 14px; }
+#more { display: block; margin: 24px auto 0; }
+#newlist { display: flex; gap: 8px; padding: 0 20px; }
+#custom p, #favorites p { padding: 0 20px; color: var(--doux); }
+#custom .lien { margin: 4px 16px; }
+.separe { margin-top: 18px; border-top: 1px solid var(--verre); }
+#all .titre { padding: 0 20px 16px; }
+#all h2 { padding: 0; }
+button.favori { display: block; width: calc(100% - 40px); margin: 0 20px 8px; border-radius: 16px; background: var(--carte); box-shadow: none; text-align: left; font-weight: 400; }
+#settings button.favori { margin-bottom: 8px; }
+
+/* ---------- fiche ---------- */
+dialog > button.fermer { position: sticky; }
+.etoiles { display: flex; gap: 2px; margin-bottom: 10px; }
+.etoiles button { min-height: 0; padding: 0 3px; border-radius: 6px; background: none; box-shadow: none; backdrop-filter: none; color: #4a4d60; font-size: 2rem; line-height: 1.2; }
+.etoiles button.pleine { color: #ffc845; }
+.principal { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 12px; }
+.principal button { flex: 1; white-space: nowrap; }
+.options { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
+.options button { min-height: 36px; padding: 7px 14px; background: none; box-shadow: inset 0 0 0 1px var(--verre); font-size: .85rem; font-weight: 400; }
+.options button.actif { background: rgba(255, 158, 109, .18); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
+dialog .line { gap: 6px; }
+dialog .line button.icone { flex-shrink: 0; width: 40px; min-height: 40px; padding: 0; background: none; box-shadow: none; font-size: 1.3rem; color: var(--doux); }
+dialog .line button.coeur { color: #ff5c8a; }
+#ask { width: min(360px, calc(100% - 40px)); margin: auto; padding: 24px; border-radius: 24px; background: var(--carte); }
+#ask p { margin-bottom: 16px; color: #fff; font-weight: 600; font-size: 1.1rem; }
+#ask > button { position: static; width: 100%; height: auto; margin-top: 10px; padding: 12px; }
+#ask form { display: flex; gap: 8px; margin-top: 12px; }
+#ask .choix { display: flex; gap: 12px; align-items: center; padding: 8px 0; }
+#toast { position: fixed; z-index: 3; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 88px); max-width: 440px; margin: auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 10px 10px 18px; border-radius: 18px; background: #fff; color: #111; font-weight: 600; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }

@@ -16,50 +16,55 @@
   <header>
     <h1>Intrigue</h1>
     <div>
-      <button data-tab="stats" aria-label="Statistiques"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg></button>
-  <button data-tab="settings" aria-label="Réglages"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+      <span id="streak" title="Jours d'affilée"></span>
+      <button data-tab="explore" aria-label="Chercher"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
+      <button data-tab="settings" aria-label="Réglages"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
     </div>
   </header>
   <nav>
-    <button data-tab="watch">À voir</button>
+    <button data-tab="home">Accueil</button>
+    <button data-tab="explore">Explorer</button>
+    <button data-tab="library">Ma liste</button>
     <button data-tab="soon">Bientôt</button>
-    <button data-tab="list">Ma liste</button>
-    <button data-tab="reco">Découvrir</button>
   </nav>
 
   <main>
   <p id="status"></p>
 
-  <section id="watch"><div id="hero"></div><div id="next"></div></section>
+  <section id="home"><div id="hero"></div><div id="rails"></div></section>
+
+  <section id="explore">
+    <form id="search">
+      <input type="search" placeholder="Chercher une série ou un film">
+      <button class="primaire">Chercher</button>
+    </form>
+    <div id="types" class="chips"></div>
+    <div id="cats" class="chips"></div>
+    <div id="catalog" class="grid"></div>
+    <button id="more" hidden>Voir plus</button>
+  </section>
+
+  <section id="library"><h2>Ma liste</h2>
+    <div id="shelves" class="chips"></div>
+    <div id="titles">
+      <div id="filters" class="chips"></div>
+      <div id="library-items" class="grid"></div>
+    </div>
+    <div id="mylists">
+      <form id="newlist"><input placeholder="Nom d'une nouvelle liste" maxlength="40"><button class="primaire">Créer</button></form>
+      <div id="custom"></div>
+      <h2 class="separe">Par catégorie</h2>
+      <div id="auto"></div>
+    </div>
+  </section>
 
   <section id="soon"><h2>Bientôt</h2><div class="grid"></div></section>
 
-  <section id="list"><h2>Ma liste</h2>
-    <form id="search">
-      <input type="search" placeholder="Ajouter une série ou un film" required>
-      <button class="primaire">Chercher</button>
-    </form>
-    <div id="results" class="grid"></div>
-    <h2>Suivis</h2>
-    <select id="filter">
-      <option value="">Tout</option>
-      <option>En cours</option>
-      <option>À commencer</option>
-      <option>À jour</option>
-      <option>Terminée</option>
-      <option>En pause</option>
-      <option>Abandonnée</option>
-      <option>Film à voir</option>
-      <option>Film vu</option>
-    </select>
-    <div id="library" class="grid"></div>
-  </section>
-
-  <section id="reco"><h2>Pour toi</h2><div class="grid"></div></section>
-
-  <section id="stats"><h2>Mes statistiques</h2><div class="tiles"></div><h2>Mes genres</h2><div class="genres"></div></section>
+  <section id="all"><div class="titre"><button id="back">‹ Retour</button><h2></h2></div><div class="grid"></div></section>
 
   <section id="settings"><h2>Réglages</h2>
+    <h3>Mes épisodes favoris</h3>
+    <div id="favorites"></div>
     <h3>Synchro téléphone et PC</h3>
     <form id="login">
       <input id="email" type="email" placeholder="E-mail de ton compte Allure" required autocomplete="email">
@@ -88,6 +93,8 @@
   </main>
 
   <dialog id="detail"></dialog>
+  <dialog id="ask"></dialog>
+  <div id="toast" hidden></div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
