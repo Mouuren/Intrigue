@@ -1,6 +1,5 @@
 // @ts-nocheck
-// Relais vers MangaDex, qui refuse les requêtes directes d'un autre site.
-// Recherche et derniers chapitres : réservés aux comptes connectés. Couvertures : images de MangaDex uniquement.
+// Relais vers MangaUpdates (recherche et derniers chapitres), réservé aux comptes connectés.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -9,45 +8,67 @@ const CORS = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
-const UA = { 'User-Agent': 'Intrigue/1.0 (suivi personnel)' };
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const RATINGS = 'contentRating[]=safe&contentRating[]=suggestive';
+const pause = () => new Promise((r) => setTimeout(r, 500)); // MangaUpdates demande d'espacer les requêtes
 
-async function dex(path) {
-  const res = await fetch('https://api.mangadex.org' + path, { headers: UA });
-  if (!res.ok) throw new Error('MangaDex ' + res.status);
+async function mu(path, body) {
+  const res = await fetch('https://api.mangaupdates.com/v1' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', 'User-Agent': 'Intrigue/1.0 (suivi personnel)' },
+    body: body && JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`MangaUpdates ${res.status} sur ${path}`);
   return res.json();
 }
 
-const titleOf = (a) => a.altTitles?.find((t) => t.fr)?.fr || a.title.en || a.altTitles?.find((t) => t.en)?.en || Object.values(a.title)[0];
+// les titres arrivent parfois avec des entités HTML
+const text = (s = '') => s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n)).replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+const image = (r) => r.image?.url?.thumb || r.image?.url?.original || '';
 
-async function search(query) {
-  const q = encodeURIComponent(String(query).slice(0, 100));
-  const { data } = await dex(`/manga?title=${q}&limit=12&includes[]=cover_art&order[relevance]=desc&${RATINGS}`);
-  return data.map((m) => ({
-    id: m.id,
-    title: titleOf(m.attributes),
-    status: m.attributes.status,
-    year: m.attributes.year,
-    lastChapter: Number(m.attributes.lastChapter) || 0,
-    cover: m.relationships.find((r) => r.type === 'cover_art')?.attributes?.fileName || '',
-  }));
+const card = ({ record: r }) => ({ id: String(r.series_id), title: text(r.title), type: r.type || '', year: r.year || '', cover: image(r) });
+const ADULT = ['Adult', 'Hentai', 'Smut'];
+
+// catalogue : par popularité, note ou genre
+async function browse({ orderby, genre }, page) {
+  const { results } = await mu('/series/search', {
+    perpage: 24,
+    page: Math.min(Math.max(Number(page) || 1, 1), 50),
+    orderby: ['month1_pos', 'rating'].includes(orderby) ? orderby : 'month1_pos',
+    genre: genre ? [String(genre).slice(0, 30)] : undefined,
+    exclude_genre: ADULT,
+  });
+  return results.map(card);
 }
 
-// dernier chapitre traduit en français ou en anglais
+async function search(query) {
+  const q = String(query).slice(0, 100);
+  const { results } = await mu('/series/search', { search: q, perpage: 20 });
+  const exact = (r) => text(r.record.title).toLowerCase() === q.toLowerCase();
+  return results.sort((a, b) => exact(b) - exact(a)).map(card);
+}
+
+// dernier chapitre connu, avec la date et l'équipe de la dernière sortie
 async function lastChapters(ids) {
   const out = {};
-  for (const id of ids.filter((i) => UUID.test(i)).slice(0, 20)) {
-    const { data } = await dex(`/manga/${id}/feed?limit=1&order[chapter]=desc&translatedLanguage[]=fr&translatedLanguage[]=en&includes[]=scanlation_group&${RATINGS}`);
-    const c = data[0];
-    if (c && Number(c.attributes.chapter)) {
-      out[id] = {
-        number: Number(c.attributes.chapter),
-        date: c.attributes.publishAt.slice(0, 10),
-        group: c.relationships.find((r) => r.type === 'scanlation_group')?.attributes?.name || '',
-      };
+  for (const id of ids.filter((i) => /^\d{1,16}$/.test(i)).slice(0, 20)) {
+    const series = await mu('/series/' + id);
+    await pause();
+    const chapter = { number: Number(series.latest_chapter) || 0, date: '', group: '', finished: !!series.completed };
+    try {
+      const { results } = await mu('/releases/search', { search: id, search_type: 'series', orderby: 'date', asc: 'desc', perpage: 10 });
+      // "59", "58-59" ou "59v2" : on garde le plus grand numéro
+      const found = results.map((x) => x.record)
+        .map((r) => ({ r, n: Math.max(0, ...String(r.chapter || '').replace(/v\d+/gi, '').match(/\d+(\.\d+)?/g)?.map(Number) || []) }))
+        .sort((a, b) => b.n - a.n)[0];
+      if (found?.n) {
+        chapter.number = Math.max(chapter.number, found.n);
+        chapter.date = found.r.release_date || '';
+        chapter.group = found.r.groups?.[0]?.name || '';
+      }
+    } catch (e) {
+      console.error(e.message); // le dernier chapitre de la fiche suffit
     }
-    await new Promise((r) => setTimeout(r, 250)); // limite de MangaDex : 5 requêtes par seconde
+    out[id] = chapter;
+    await pause();
   }
   return out;
 }
@@ -55,22 +76,15 @@ async function lastChapters(ids) {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   try {
-    const cover = new URL(req.url).searchParams.get('cover');
-    if (req.method === 'GET') {
-      const [id, file] = (cover || '').split('/');
-      if (!UUID.test(id) || !/^[0-9a-f-]{36}\.(jpg|jpeg|png|gif)\.256\.jpg$/i.test(file || '')) return json({ erreur: 'Image refusée' }, 400);
-      const res = await fetch(`https://uploads.mangadex.org/covers/${id}/${file}`, { headers: UA });
-      return new Response(res.body, { status: res.status, headers: { ...CORS, 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=604800' } });
-    }
-
     const { data } = await admin.auth.getUser((req.headers.get('Authorization') ?? '').replace(/^Bearer /i, ''));
     if (!data?.user) return json({ erreur: 'Non autorisé' }, 401);
     const body = await req.json();
+    if (body.browse) return json({ results: await browse(body.browse, body.page) });
     if (body.search) return json({ results: await search(body.search) });
     if (Array.isArray(body.ids)) return json({ chapters: await lastChapters(body.ids) });
     return json({ erreur: 'Demande inconnue' }, 400);
   } catch (e) {
     console.error(e.message);
-    return json({ erreur: 'MangaDex indisponible' }, 502);
+    return json({ erreur: 'MangaUpdates indisponible' }, 502);
   }
 });

@@ -289,3 +289,5 @@ dialog > button.rapide { position: static; height: auto; margin: 18px 0 0; paddi
 #toast button { color: #fff; }
 /* la fenêtre « ce soir » se détache du fond : on voit où cliquer pour sortir */
 @media (min-width: 700px) { section#tonight.active { margin-top: calc(env(safe-area-inset-top) + 92px); padding: 4px 0 28px; border: 1px solid var(--verre); border-radius: 28px; background: rgba(21, 23, 33, .55); } }
+.source a { color: inherit; }
+#manga-more { display: block; margin: 24px auto 0; } #manga-grid > p { padding: 0; color: var(--doux); }

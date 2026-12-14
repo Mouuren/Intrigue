@@ -71,10 +71,18 @@
     </form>
     <button id="manga-manual" class="lien">+ L'ajouter à la main</button>
     <div id="manga-results"></div>
-    <div id="manga-filters" class="chips"></div>
-    <div id="manga-list" class="grid"></div>
-    <p id="manga-empty">Aucun manga ici.</p>
-    <p class="source"><small>Données : MangaDex et les équipes de traduction.</small></p>
+    <div id="manga-shelves" class="chips"></div>
+    <div id="manga-mine">
+      <div id="manga-filters" class="chips"></div>
+      <div id="manga-list" class="grid"></div>
+      <p id="manga-empty">Aucun manga ici.</p>
+    </div>
+    <div id="manga-catalogue" hidden>
+      <div id="manga-cats" class="chips"></div>
+      <div id="manga-grid" class="grid"></div>
+      <button id="manga-more" hidden>Voir plus</button>
+    </div>
+    <p class="source"><small>Données : <a href="https://www.mangaupdates.com" target="_blank" rel="noopener">MangaUpdates</a>.</small></p>
   </section>
 
   <section id="bilan"><h2>Mon année</h2><div id="bilan-body"></div></section>

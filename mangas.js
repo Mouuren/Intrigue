@@ -1,13 +1,12 @@
-// mangas et scans : suivi des chapitres ; infos prises sur MangaDex via la fonction Supabase "mangas"
-const PROXY = 'https://ioqsilclgezhabnxehkv.supabase.co/functions/v1/mangas';
+// mangas et scans : suivi des chapitres ; infos prises sur MangaUpdates via la fonction Supabase "mangas"
 const WEEKDAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
 let mangaFilter = 'À lire';
 
 const mangas = () => Object.values(extra.mangas).filter(m => !m.deleted);
-// dernier chapitre connu : MangaDex ou ma saisie, le plus grand des deux
+// dernier chapitre connu : MangaUpdates ou ma saisie, le plus grand des deux
 const latest = m => Math.max(m.latest || 0, m.manual || 0);
 const toRead = m => Math.max(0, Math.floor(latest(m) - m.read));
-const coverUrl = m => m.cover ? `${PROXY}?cover=${m.id}/${encodeURIComponent(m.cover)}.256.jpg` : '';
+const coverUrl = m => m.cover?.startsWith('https://') ? m.cover : '';
 
 function touch(m) {
   m.updated = Date.now();
@@ -15,16 +14,18 @@ function touch(m) {
 }
 
 async function callProxy(body) {
-  if (!db || !user) throw new Error('Connecte-toi dans Réglages pour chercher sur MangaDex.');
+  if (!db || !user) throw new Error('Connecte-toi dans Réglages pour chercher un manga.');
   const { data, error } = await db.functions.invoke('mangas', { body });
-  if (error) throw new Error('MangaDex indisponible (la fonction « mangas » est-elle déployée ?).');
+  if (error) throw new Error('MangaUpdates indisponible (la fonction « mangas » est-elle déployée ?).');
   return data;
 }
 
 function cover(m) {
   const frame = el('div', { className: 'poster' });
-  if (m.cover) frame.append(el('img', { src: coverUrl(m), alt: '', loading: 'lazy' }));
-  else frame.append(el('span', { className: 'sans-image', textContent: m.title }));
+  const name = el('span', { className: 'sans-image', textContent: m.title });
+  // image refusée : on affiche le titre
+  if (coverUrl(m)) frame.append(el('img', { src: coverUrl(m), alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', onerror: e => e.target.replaceWith(name) }));
+  else frame.append(name);
   return frame;
 }
 
@@ -60,12 +61,12 @@ function renderMangas() {
 
 // une fois par demi-journée, les derniers chapitres
 async function refreshMangas() {
-  const old = mangas().filter(m => m.source === 'mdx' && Date.now() - (m.checked || 0) > 12 * 3600e3).slice(0, 20);
+  const old = mangas().filter(m => m.source === 'mu' && Date.now() - (m.checked || 0) > 12 * 3600e3).slice(0, 20);
   if (!old.length || !user || !navigator.onLine) return;
   const { chapters } = await callProxy({ ids: old.map(m => m.id) });
   for (const m of old) {
     const c = chapters[m.id];
-    if (c) Object.assign(m, { latest: c.number, date: c.date, group: c.group });
+    if (c) Object.assign(m, { latest: c.number, date: c.date, group: c.group, finished: c.finished });
     m.checked = Date.now();
   }
   touchAll(old);
@@ -77,7 +78,7 @@ function touchAll(list) {
 }
 
 async function showMangas() {
-  renderMangas();
+  renderCatalogue();
   try {
     await refreshMangas();
     renderMangas();
@@ -93,7 +94,8 @@ function addManga(info) {
   $('#manga-results').replaceChildren();
   $('#manga-search input').value = '';
   mangaFilter = 'Tous';
-  renderMangas();
+  catalogue.shelf = 'Ma lecture';
+  renderCatalogue();
   openManga(m.id);
   // la fiche se complète quand MangaDex a répondu
   refreshMangas().catch(() => {}).then(() => {
@@ -108,10 +110,10 @@ async function searchMangas(query) {
   try {
     const { results } = await callProxy({ search: query });
     box.replaceChildren(...results.map(r => el('div', { className: 'sortie', onclick: () => addManga({
-      id: r.id, source: 'mdx', title: r.title, cover: r.cover, finished: r.status === 'completed', latest: r.lastChapter || 0 }) },
-      r.cover ? el('img', { src: coverUrl(r), alt: '' }) : el('span', { className: 'mini' }),
+      id: r.id, source: 'mu', title: r.title, cover: r.cover }) },
+      coverUrl(r) ? el('img', { src: coverUrl(r), alt: '', referrerPolicy: 'no-referrer' }) : el('span', { className: 'mini' }),
       el('div', {}, el('b', { textContent: r.title }),
-        el('small', { textContent: [r.year, r.status === 'completed' ? 'terminé' : 'en cours'].filter(Boolean).join(' · ') })))));
+        el('small', { textContent: [r.type, r.year].filter(Boolean).join(' · ') })))));
     if (!results.length) box.append(el('p', { textContent: 'Rien trouvé : ajoute-le à la main.' }));
   } catch (e) {
     box.replaceChildren(el('p', { textContent: e.message }));
@@ -135,9 +137,9 @@ function openManga(id) {
     el('div', { className: 'personne' }, cover(m), el('h3', { textContent: m.title })),
     el('p', { className: 'reste', textContent: progressText(m) }),
     number('Dernier chapitre lu', m.read, v => m.read = v),
-    number(m.latest ? `Dernier chapitre sorti (MangaDex : ${m.latest})` : 'Dernier chapitre sorti', latest(m), v => { m.manual = v; if (v < m.latest) m.latest = v; }),
+    number(m.latest ? `Dernier chapitre sorti (MangaUpdates : ${m.latest})` : 'Dernier chapitre sorti', latest(m), v => { m.manual = v; if (v < m.latest) m.latest = v; }),
     el('label', {}, 'Jour de sortie (pour le calendrier)', select),
-    ...(m.group ? [el('p', { textContent: 'Dernier chapitre traduit par ' + m.group })] : []),
+    ...(m.group ? [el('p', { textContent: 'Dernière sortie par ' + m.group })] : []),
     button('Retirer ce manga', async () => {
       if (!await ask(`Retirer « ${m.title} » ?`, 'Retirer', 'Garder')) return;
       m.deleted = true;
@@ -147,7 +149,7 @@ function openManga(id) {
   if (!box.open) box.showModal();
 }
 
-// pour le calendrier : chapitres sortis (MangaDex) et attendus (jour de sortie choisi)
+// pour le calendrier : chapitres sortis (MangaUpdates) et attendus (jour de sortie choisi)
 function mangaWeek(days) {
   const out = [];
   for (const m of mangas()) {
@@ -170,3 +172,50 @@ $('#manga-manual').onclick = () => {
   if (!title) return toast('Écris d\'abord le titre dans la recherche.');
   addManga({ id: crypto.randomUUID(), source: 'perso', title, cover: '' });
 };
+
+// ---------- catalogue : tous les mangas, terminés compris ----------
+const SHELVES = {
+  'Du moment': { orderby: 'month1_pos' }, 'Mieux notés': { orderby: 'rating' },
+  Action: { genre: 'Action' }, Aventure: { genre: 'Adventure' }, Comédie: { genre: 'Comedy' }, Drame: { genre: 'Drama' },
+  Fantasy: { genre: 'Fantasy' }, Horreur: { genre: 'Horror' }, Mystère: { genre: 'Mystery' }, Romance: { genre: 'Romance' },
+  'Science-fiction': { genre: 'Sci-fi' }, 'Tranche de vie': { genre: 'Slice of Life' }, Sport: { genre: 'Sports' }
+};
+const catalogue = { shelf: 'Ma lecture', cat: 'Du moment', page: 1, items: [], loaded: '' };
+
+function catalogueCard(r) {
+  const mine_ = extra.mangas[r.id] && !extra.mangas[r.id].deleted;
+  const frame = cover(r);
+  if (mine_) frame.append(el('span', { className: 'badge', textContent: '✓ Suivi' }));
+  return el('div', {
+    className: 'card', onclick: async () => {
+      if (mine_) return openManga(r.id);
+      if (await ask(`Suivre « ${r.title} » ?`, '+ Suivre', 'Non')) addManga({ id: r.id, source: 'mu', title: r.title, cover: r.cover });
+    }
+  }, frame, el('b', { textContent: r.title }), el('small', { textContent: [r.type, r.year].filter(Boolean).join(' · ') }));
+}
+
+async function renderCatalogue(more) {
+  chips($('#manga-shelves'), ['Ma lecture', 'Catalogue'], catalogue.shelf, n => { catalogue.shelf = n; renderCatalogue(); });
+  $('#manga-mine').hidden = catalogue.shelf !== 'Ma lecture';
+  $('#manga-catalogue').hidden = catalogue.shelf !== 'Catalogue';
+  if (catalogue.shelf !== 'Catalogue') return renderMangas();
+
+  chips($('#manga-cats'), Object.keys(SHELVES), catalogue.cat, n => { catalogue.cat = n; catalogue.page = 1; catalogue.loaded = ''; renderCatalogue(); });
+  const wanted = catalogue.cat + catalogue.page;
+  if (catalogue.loaded !== wanted) {
+    if (!more) $('#manga-grid').replaceChildren(el('p', { textContent: 'Chargement…' }));
+    $('#manga-more').hidden = true;
+    try {
+      const { results } = await callProxy({ browse: SHELVES[catalogue.cat], page: catalogue.page });
+      if (wanted !== catalogue.cat + catalogue.page) return;
+      catalogue.items = more ? catalogue.items.concat(results) : results;
+      catalogue.loaded = wanted;
+    } catch (e) {
+      return $('#manga-grid').replaceChildren(el('p', { textContent: e.message }));
+    }
+  }
+  $('#manga-grid').replaceChildren(...catalogue.items.map(catalogueCard));
+  $('#manga-more').hidden = !catalogue.items.length;
+}
+
+$('#manga-more').onclick = () => { catalogue.page++; renderCatalogue(true); };
