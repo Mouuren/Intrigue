@@ -43,6 +43,7 @@
     </form>
     <div id="types" class="chips"></div>
     <div id="cats" class="chips"></div>
+    <div id="because"></div>
     <div id="catalog" class="grid"></div>
     <button id="more" hidden>Voir plus</button>
   </section>
@@ -79,8 +80,9 @@
       <p id="manga-empty">Aucun manga ici.</p>
     </div>
     <div id="manga-catalogue" hidden>
-      <div id="manga-types" class="chips"></div>
-      <div id="manga-cats" class="chips"></div>
+      <div id="manga-selects">
+        <select id="manga-cats" aria-label="Catégorie"></select><select id="manga-genres" aria-label="Genre"></select><select id="manga-types" aria-label="Type"></select>
+      </div>
       <div id="manga-grid" class="grid"></div>
       <button id="manga-more" hidden>Voir plus</button>
     </div>

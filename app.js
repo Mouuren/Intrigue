@@ -196,7 +196,7 @@ function card(type, id, title, poster, info = '', badge) {
   if (poster) frame.append(el('img', { src: IMG + 'w342' + poster, alt: '', loading: 'lazy' }));
   else frame.append(el('span', { className: 'sans-image', textContent: title }));
   if (badge) frame.append(el('span', { className: 'badge', textContent: badge }));
-  const node = el('div', { className: 'card', onclick: () => openSheet(type, id) },
+  const node = el('div', { className: 'card', title, onclick: () => openSheet(type, id) },
     frame, el('b', { textContent: title }), el('small', { textContent: info }));
   node.dataset.k = type + ':' + id;
   return node;
@@ -516,6 +516,7 @@ async function renderExplore(more) {
   chips($('#cats'), ['Tendances', 'Pour toi', 'Populaires', 'Mieux notés', ...categories], view.pick,
     n => { view.pick = n; view.query = ''; $('#search input').value = ''; restart(); });
   $('#types').hidden = !!view.query;
+  renderBecause().catch(() => {});
   if (!more && view.nodes.length) return;
 
   const asked = JSON.stringify([view.type, view.pick, view.query, view.page]);

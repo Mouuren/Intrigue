@@ -400,3 +400,42 @@ dialog > button.rapide { position: static; height: auto; margin: 18px 0 0; paddi
 .legende { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 14px; }
 .legende span { display: flex; align-items: center; gap: 5px; color: var(--doux); }
 .legende i { width: 12px; height: 12px; border-radius: 3px; }
+
+/* ---------- titres sur une ligne ---------- */
+.card { min-width: 0; }
+.card b, .card small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* ---------- genres du bilan ---------- */
+.genres { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 0 20px; }
+.genre { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; aspect-ratio: 16 / 10; padding: 12px; border-radius: 18px; background: var(--carte) center / cover; }
+.genre b { color: #fff; line-height: 1.2; }
+.genre small { color: rgba(255, 255, 255, .75); }
+@media (min-width: 700px) { .genres { grid-template-columns: repeat(3, 1fr); } }
+
+/* ---------- personnalisation de l'accueil ---------- */
+#rows > small { display: block; margin: -6px 0 12px; color: var(--doux); }
+.rangee { display: block; padding: 10px; border-radius: 18px; background: rgba(255, 255, 255, .05); border: 1px solid transparent; }
+.rangee-tete { display: flex; align-items: center; gap: 6px; }
+.rangee-tete b { flex: 1; min-width: 0; font-size: .88rem; line-height: 1.2; }
+.rangee .poignee { flex: 0 0 auto; padding: 6px 8px; font-size: 1.3rem; cursor: grab; touch-action: none; user-select: none; text-decoration: none; }
+.rangee.tenue { border-color: var(--accent); background: rgba(255, 158, 109, .12); }
+.apercu { display: flex; gap: 6px; margin-top: 8px; overflow: hidden; }
+.apercu img { width: 46px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; pointer-events: none; }
+.apercu small { color: var(--doux); }
+.rangee.masquee b { color: var(--doux); text-decoration: line-through; }
+.rangee.masquee .apercu { opacity: .3; filter: grayscale(1); }
+.rangee button.interrupteur { position: relative; width: 44px; min-width: 44px; height: 26px; min-height: 26px; padding: 0; border-radius: 99px; background: rgba(255, 255, 255, .18); box-shadow: none; }
+.rangee button.interrupteur::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .15s; }
+.rangee button.interrupteur.oui { background: var(--accent); }
+.rangee button.interrupteur.oui::after { left: 21px; }
+
+/* ---------- thèmes préférés à deux ---------- */
+.themes { margin: 14px 20px; padding: 12px; border-radius: 18px; background: var(--carte); }
+.themes summary { cursor: pointer; font-weight: 600; }
+.themes .chips { flex-wrap: wrap; padding: 10px 0 0; }
+.themes p { padding: 10px 0 0; font-size: .85rem; color: var(--doux); }
+.paquet > p { padding: 0 20px 8px; font-size: .9rem; color: var(--doux); }
+#manga-selects { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 20px 16px; }
+#manga-selects select { flex: 1 1 140px; min-width: 0; max-width: 260px; }
+.titre h2 { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-bottom: 0; margin-bottom: 12px; }
+#all .titre h2 { margin: 0; }

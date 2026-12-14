@@ -8,7 +8,9 @@ drop table if exists public.intrigue_duo;
 
 create table public.intrigue_duo (
   token uuid primary key default gen_random_uuid(),
-  owner uuid not null unique references auth.users on delete cascade
+  owner uuid not null unique references auth.users on delete cascade,
+  themes_a jsonb not null default '[]',
+  themes_b jsonb not null default '[]'
 );
 create table public.intrigue_duo_titres (
   duo uuid not null references public.intrigue_duo on delete cascade,
@@ -68,6 +70,12 @@ begin
         case when moi then true end, case when not moi then true end)
       on conflict (duo, type, ref) do update set
         veut_a = case when moi then true else t.veut_a end, veut_b = case when moi then t.veut_b else true end;
+  elsif p_action = 'themes' then
+    if jsonb_array_length(p_cartes) > 12 or length(p_cartes::text) > 500 then raise exception 'Trop de thèmes'; end if;
+    update public.intrigue_duo set
+      themes_a = case when moi then p_cartes else themes_a end,
+      themes_b = case when moi then themes_b else p_cartes end
+      where token = p_token;
   elsif p_action = 'paquet' then
     -- les titres que vous avez passés tous les deux laissent la place
     delete from public.intrigue_duo_titres where duo = p_token and veut_a is false and veut_b is false;
@@ -91,7 +99,9 @@ begin
   end if;
 
   return jsonb_build_object('moi', moi, 'titres', coalesce(
-    (select jsonb_agg(to_jsonb(t) - 'duo') from public.intrigue_duo_titres t where duo = p_token), '[]'::jsonb));
+    (select jsonb_agg(to_jsonb(t) - 'duo') from public.intrigue_duo_titres t where duo = p_token), '[]'::jsonb),
+    'themes_a', (select themes_a from public.intrigue_duo where token = p_token),
+    'themes_b', (select themes_b from public.intrigue_duo where token = p_token));
 end $$;
 
 revoke execute on function public.intrigue_duo_lien(boolean), public.intrigue_duo_fermer() from public, anon;

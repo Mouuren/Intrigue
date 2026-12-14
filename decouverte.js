@@ -52,9 +52,8 @@ async function platformRows() {
 
 // ---------- accueil à ma façon ----------
 const ROWS = ['À continuer', 'À rattraper avant la suite', 'Bientôt', 'À reprendre ?', 'Pas encore commencées', 'Films à voir',
-  'Finir tes sagas', 'Tendances de la semaine', 'Parce que tu as aimé…', 'Nouveautés sur tes plateformes'];
-const rowName = title => title.startsWith('Parce que') ? 'Parce que tu as aimé…'
-  : title.startsWith('Nouveautés') ? 'Nouveautés sur tes plateformes' : title;
+  'Finir tes sagas', 'Tendances de la semaine', 'Nouveautés sur tes plateformes'];
+const rowName = title => title.startsWith('Nouveautés') ? 'Nouveautés sur tes plateformes' : title;
 const rowOrder = () => {
   const saved = (extra.home?.order || []).filter(n => ROWS.includes(n));
   return [...saved, ...ROWS.filter(n => !saved.includes(n))];
@@ -73,26 +72,65 @@ function drawRowSettings() {
   const box = $('#rows');
   const order = rowOrder(), hidden = extra.home?.hidden || [];
   const set = (newOrder, newHidden) => {
+    const scroll = box.scrollTop;
     extra.home = { order: newOrder, hidden: newHidden, updated: Date.now() };
     save();
     arrangeHome();
     drawRowSettings();
+    box.scrollTop = scroll;
   };
   const move = (n, way) => () => {
     const next = [...order];
     [next[n], next[n + way]] = [next[n + way], next[n]];
     set(next, hidden);
   };
-  box.replaceChildren(el('p', { textContent: 'Mon accueil' }), ...order.map((name, n) => {
-    const off = hidden.includes(name);
-    const up = button('↑', move(n, -1), 'icone'), down = button('↓', move(n, 1), 'icone');
-    const show = button(off ? 'Masquée' : 'Affichée', () => set(order, off ? hidden.filter(h => h !== name) : [...hidden, name]), off ? 'option' : 'option actif');
-    up.disabled = n === 0;
-    down.disabled = n === order.length - 1;
-    up.ariaLabel = `Monter ${name}`;
-    down.ariaLabel = `Descendre ${name}`;
-    return el('div', { className: off ? 'rangee masquee' : 'rangee' }, el('span', { textContent: name }), up, down, show);
-  }), button('Terminé', () => box.close(), 'primaire'));
+  // les premières affiches de la rangée, pour la reconnaître d'un coup d'œil
+  const preview = name => {
+    const row = [...$('#rails').children].find(node => rowName(node.querySelector('h2').textContent) === name);
+    const images = row ? [...row.querySelectorAll('.card .poster img')].slice(0, 6) : [];
+    return el('div', { className: 'apercu' }, ...(images.length ? images.map(i => el('img', { src: i.src, alt: '' }))
+      : [el('small', { textContent: 'Rien à afficher pour le moment' })]));
+  };
+  // glisser la poignée : les autres blocs se rangent autour de celui qu'on tient
+  const drag = (handle, block) => {
+    handle.onpointerdown = e => { handle.setPointerCapture(e.pointerId); block.classList.add('tenue'); };
+    handle.onpointermove = e => {
+      if (!block.classList.contains('tenue')) return;
+      const area = box.getBoundingClientRect();
+      if (e.clientY < area.top + 60) box.scrollTop -= 12;
+      if (e.clientY > area.bottom - 60) box.scrollTop += 12;
+      for (const other of box.querySelectorAll('.rangee')) {
+        if (other === block) continue;
+        const r = other.getBoundingClientRect(), middle = r.top + r.height / 2;
+        const before = block.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_PRECEDING;
+        if (before && e.clientY < middle) { for (let n = other; n !== block;) { const next = n.nextElementSibling; block.after(n); n = next; } break; }
+        if (!before && e.clientY > middle) block.before(other);
+      }
+    };
+    handle.onpointerup = handle.onpointercancel = () => {
+      if (!block.classList.contains('tenue')) return;
+      block.classList.remove('tenue');
+      set([...box.querySelectorAll('.rangee')].map(n => n.dataset.name), hidden);
+    };
+  };
+  box.replaceChildren(el('p', { textContent: 'Mon accueil' }), el('small', { textContent: 'Fais glisser ≡ pour changer l\'ordre.' }),
+    ...order.map((name, n) => {
+      const off = hidden.includes(name);
+      const up = button('↑', move(n, -1), 'icone'), down = button('↓', move(n, 1), 'icone');
+      up.disabled = n === 0;
+      down.disabled = n === order.length - 1;
+      up.ariaLabel = `Monter ${name}`;
+      down.ariaLabel = `Descendre ${name}`;
+      const toggle = button('', () => set(order, off ? hidden.filter(h => h !== name) : [...hidden, name]), off ? 'interrupteur' : 'interrupteur oui');
+      toggle.ariaLabel = `Afficher ${name}`;
+      toggle.ariaPressed = String(!off);
+      const handle = el('span', { className: 'poignee', textContent: '≡' });
+      const block = el('div', { className: off ? 'rangee masquee' : 'rangee' },
+        el('div', { className: 'rangee-tete' }, handle, el('b', { textContent: name }), up, down, toggle), preview(name));
+      block.dataset.name = name;
+      drag(handle, block);
+      return block;
+    }), button('Terminé', () => box.close(), 'primaire'));
 }
 $('#arrange').onclick = () => { drawRowSettings(); $('#rows').showModal(); };
 $('#rows').onclick = e => { if (e.target === $('#rows')) $('#rows').close(); };
@@ -117,14 +155,22 @@ async function sagaRows() {
   return found.length ? [['Finir tes sagas', found.map(f => f.node)]] : [];
 }
 
+// dans Explorer, au-dessus des tendances et de « Pour toi »
+async function renderBecause() {
+  const box = $('#because');
+  box.hidden = Boolean(view.query) || !['Tendances', 'Pour toi'].includes(view.pick);
+  if (box.hidden || !localStorage.getItem('key')) return;
+  if (!becauseCache || Date.now() - becauseCache.at > 3600e3)
+    becauseCache = { at: Date.now(), rows: becauseRows() };
+  const rows = await becauseCache.rows.catch(() => { becauseCache = null; return []; });
+  box.replaceChildren(...rows.map(([title, cards]) => rail(title, cards.filter(c => !lib[c.dataset.k]))));
+}
+
 let homeTurn = 0;
 async function discoveryRows() {
   if (!localStorage.getItem('key') || !navigator.onLine) return;
   const turn = ++homeTurn;
-  // gardées une heure : l'accueil se redessine souvent
-  if (!becauseCache || Date.now() - becauseCache.at > 3600e3)
-    becauseCache = { at: Date.now(), rows: Promise.all([becauseRows(), platformRows()]).then(r => r.flat()) };
-  const [sagas, rows] = await Promise.all([sagaRows(), becauseCache.rows.catch(() => { becauseCache = null; return []; })]);
+  const [sagas, rows] = await Promise.all([sagaRows(), platformRows().catch(() => [])]);
   if (turn !== homeTurn) return;
   $('#rails').querySelectorAll('.decouverte').forEach(n => n.remove());
   const trend = [...$('#rails').children].find(n => n.querySelector('h2')?.textContent === 'Tendances de la semaine');

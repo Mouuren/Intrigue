@@ -37,11 +37,23 @@ async function duoWrite(action, t, yes) {
   renderDuo();
 }
 
-const deck = { type: 'movie', theme: 'Au hasard', open: false };
+const deck = { type: 'movie', open: false, themesOpen: false };
+const themeNames = () => CATEGORIES.map(c => c[0]);
 
-// 20 titres du thème que je n'ai pas vus, pris au hasard parmi les plus populaires
-async function deckCards(known) {
-  const { type, theme } = deck;
+// les thèmes aimés par les deux comptent double, les autres sont partagés à parts égales
+function themePlan(a, b) {
+  const usable = name => CATEGORIES.find(c => c[0] === name)?.[deck.type === 'tv' ? 1 : 2];
+  const mineA = a.filter(usable), mineB = b.filter(usable);
+  const common = mineA.filter(n => mineB.includes(n));
+  const rest = [mineA.filter(n => !common.includes(n)), mineB.filter(n => !common.includes(n))];
+  const turns = Array.from({ length: Math.max(rest[0].length, rest[1].length) }, (_, n) => [rest[0][n], rest[1][n]]).flat().filter(Boolean);
+  const list = [...common, ...common, ...turns];
+  return list.length ? list : ['Au hasard'];
+}
+
+// titres d'un thème que je n'ai pas vus, pris au hasard parmi les plus populaires
+async function themeCards(theme, known) {
+  const { type } = deck;
   const [, tv, movie] = CATEGORIES.find(c => c[0] === theme) || [];
   const params = { sort_by: 'popularity.desc', 'vote_count.gte': 100 };
   if (tv !== undefined) params.with_genres = type === 'tv' ? tv : movie;
@@ -54,27 +66,61 @@ async function deckCards(known) {
     const i = lib[type + ':' + r.id];
     return r.poster_path && !known.has(type + ':' + r.id) && !extra.hidden[type + ':' + r.id] && !(i && Object.keys(i.watched).length);
   });
-  return shuffle([...new Map(fresh.map(r => [r.id, r])).values()]).slice(0, 20).map(r => ({
+  return shuffle([...new Map(fresh.map(r => [r.id, r])).values()]);
+}
+
+// 20 cartes réparties selon les thèmes des deux personnes
+async function deckCards(plan, known) {
+  const themes = [...new Set(plan)];
+  const pools = Object.fromEntries(await Promise.all(themes.map(async t => [t, await themeCards(t, known)])));
+  const picked = new Map();
+  for (let turn = 0; picked.size < 20 && themes.some(t => pools[t].length); turn++) {
+    const pool = pools[plan[turn % plan.length]];
+    let r = pool.shift();
+    while (r && picked.has(r.id)) r = pool.shift();
+    if (r) picked.set(r.id, r);
+  }
+  const { type } = deck;
+  return shuffle([...picked.values()]).map(r => ({
     type, ref: r.id, title: (r.name || r.title).slice(0, 300), poster: r.poster_path,
     info: [(r.first_air_date || r.release_date || '').slice(0, 4), type === 'tv' ? 'Série' : 'Film',
       r.vote_average ? `★ ${frNumber(outOfFive(r.vote_average))}/5` : ''].filter(Boolean).join(' · '),
     resume: (r.overview || '').slice(0, 450) }));
 }
 
-function deckForm(titles) {
-  const kinds = el('div', { className: 'chips' }), themes = el('div', { className: 'chips' });
-  const themesFor = () => ['Au hasard', ...CATEGORIES.filter(c => c[deck.type === 'tv' ? 1 : 2]).map(c => c[0])];
+// chacun coche ses thèmes préférés, visibles par l'autre
+function themeChoice(data, mineKey, otherKey) {
+  if (!data[mineKey]) return el('p', { textContent: 'Pour choisir vos thèmes, exécute duo-themes.sql dans Supabase.' });
+  const mine = data[mineKey], other = data[otherKey];
+  const box = el('details', { className: 'themes', open: deck.themesOpen || !mine.length });
+  box.ontoggle = () => { deck.themesOpen = box.open; };
+  box.append(el('summary', { textContent: `Mes thèmes préférés (${mine.length})` }),
+    el('div', { className: 'chips' }, ...themeNames().map(name => button(name, async () => {
+      deck.themesOpen = true;
+      const next = mine.includes(name) ? mine.filter(n => n !== name) : [...mine, name];
+      const { error } = await duoCall('themes', {}, true, next);
+      if (error) return status('Thème non enregistré : ' + error.message);
+      renderDuo();
+    }, mine.includes(name) ? 'chip actif' : 'chip'))),
+    el('p', { textContent: other.length ? `L'autre : ${other.join(', ')}` : 'L\'autre n\'a pas encore choisi.' }));
+  return box;
+}
+
+function deckForm(titles, a, b) {
+  const kinds = el('div', { className: 'chips' }), summary = el('p', {});
   const draw = () => {
-    if (!themesFor().includes(deck.theme)) deck.theme = 'Au hasard';
     chips(kinds, ['Film', 'Série'], deck.type === 'tv' ? 'Série' : 'Film', n => { deck.type = n === 'Série' ? 'tv' : 'movie'; draw(); });
-    chips(themes, themesFor(), deck.theme, n => { deck.theme = n; draw(); });
+    const themes = [...new Set(themePlan(a, b))];
+    summary.textContent = themes[0] === 'Au hasard' ? 'Sans thème choisi : des titres au hasard.' : 'Cartes tirées de : ' + themes.join(', ');
   };
   draw();
   const go_ = button('Préparer 20 cartes', async () => {
     go_.disabled = true;
     try {
-      const cards = await deckCards(new Set(titles.map(t => t.type + ':' + t.ref)));
-      if (!cards.length) return toast('Rien de nouveau dans ce thème.');
+      // l'autre a pu changer ses thèmes depuis l'affichage
+      const { data } = await duoCall();
+      const cards = await deckCards(themePlan(data?.themes_a || a, data?.themes_b || b), new Set(titles.map(t => t.type + ':' + t.ref)));
+      if (!cards.length) return toast('Rien de nouveau dans ces thèmes.');
       const { error } = await duoCall('paquet', {}, true, cards);
       if (error) throw error;
       deck.open = false;
@@ -85,7 +131,7 @@ function deckForm(titles) {
       go_.disabled = false;
     }
   }, 'primaire');
-  return el('div', { className: 'paquet' }, kinds, themes, go_);
+  return el('div', { className: 'paquet' }, kinds, summary, go_);
 }
 
 // une carte à la fois : glisser à droite (envie) ou à gauche (non)
@@ -201,16 +247,17 @@ async function renderDuo() {
         button('✕', () => duoWrite('retirer', t)))));
   const picks = matches.filter(t => !t.vu);
   // le formulaire des thèmes, déplié tant qu'il n'y a rien à faire
-  const form = !data.moi ? [] : deck.open || !titles.length ? [deckForm(titles)]
+  const form = !data.moi ? [] : deck.open || !titles.length ? [deckForm(titles, data.themes_a || [], data.themes_b || [])]
     : [button('🃏 Nouveau paquet', () => { deck.open = true; renderDuo(); })];
   box.replaceChildren(
     ...(data.moi ? [button('🔗 Envoyer le lien', sendLink, 'primaire')] : []),
     ...(matches.length ? [el('h3', { textContent: 'D\'accord tous les deux' })] : []),
     ...(picks.length > 1 && localStorage.getItem('key') ? [button('🎲 Choisir pour nous', () => open(picks[Math.floor(Math.random() * picks.length)]))] : []),
     ...matches.map(row),
+    themeChoice(data, data.moi ? 'themes_a' : 'themes_b', data.moi ? 'themes_b' : 'themes_a'),
     ...form,
     ...(pending.length ? [swipeStack(pending, mine, other)]
-      : [el('p', { textContent: !titles.length ? (data.moi ? 'Choisis un thème pour préparer les premières cartes.' : 'Pas encore de cartes : elles apparaîtront ici.')
+      : [el('p', { textContent: !titles.length ? (data.moi ? 'Choisissez vos thèmes, puis prépare les premières cartes.' : 'Pas encore de cartes : elles apparaîtront ici.')
         : waiting.length ? 'Tu as tout vu. En attente des choix de l\'autre.' : 'Tu as tout vu. Place à un nouveau paquet.' })]),
     ...(waiting.length ? [el('p', { textContent: `${waiting.length} de tes envies attendent son choix.` })] : []),
     button(data.moi ? 'Couper le lien' : 'Quitter la liste à deux', async () => {

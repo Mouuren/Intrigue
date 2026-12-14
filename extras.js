@@ -124,11 +124,10 @@ document.addEventListener('contextmenu', e => {
 });
 
 // ---------- bilan de l'année ----------
-// en janvier, on regarde l'année qui vient de finir
-const recapYear = () => new Date().getFullYear() - (new Date().getMonth() === 0 ? 1 : 0);
+const recapYear = () => new Date().getFullYear();
 
 function yearStats(year) {
-  const months = Array(12).fill(0), shows = {}, genres = {}, days = new Set();
+  const months = Array(12).fill(0), shows = [], genres = {}, days = new Set();
   let episodes = 0, films = 0, minutes = 0;
   const loved = [];
   for (const i of Object.values(lib)) {
@@ -143,9 +142,13 @@ function yearStats(year) {
         minutes += i.runtime || (i.type === 'tv' ? 40 : 110);
       }
     if (!count) continue;
-    if (i.type === 'tv') { episodes += count; shows[i.title] = count; }
+    if (i.type === 'tv') { episodes += count; shows.push([i, count]); }
     else films += count;
-    for (const g of i.genres || []) genres[g] = (genres[g] || 0) + count;
+    for (const g of i.genres || []) {
+      genres[g] ||= { count: 0, items: [] };
+      genres[g].count += count;
+      genres[g].items.push([i, count]);
+    }
     if (i.rating >= 8) loved.push(i);
   }
   let best = 0, run = 0, previous = 0;
@@ -155,8 +158,9 @@ function yearStats(year) {
     previous = t;
     best = Math.max(best, run);
   }
-  const top = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n);
-  return { episodes, films, minutes, months, shows: top(shows, 5), genres: top(genres, 3), best, loved: loved.slice(0, 20) };
+  shows.sort((a, b) => b[1] - a[1]);
+  const topGenres = Object.entries(genres).sort((a, b) => b[1].count - a[1].count).slice(0, 6);
+  return { episodes, films, minutes, months, shows: shows.slice(0, 20), genres: topGenres, best, loved: loved.slice(0, 20) };
 }
 
 async function renderBilan() {
@@ -175,7 +179,18 @@ async function renderBilan() {
 
   const tile = (value, label) => el('div', { className: 'tuile' }, el('strong', { textContent: value }), el('small', { textContent: label }));
   const max = Math.max(...s.months);
-  const genres = s.genres.map(([id]) => names[id]).filter(Boolean);
+  // une image par genre : le titre le plus regardé, sans reprendre la même deux fois
+  const used = new Set();
+  const genres = s.genres.filter(([id]) => names[id]).map(([id, g]) => {
+    const [item] = g.items.sort((a, b) => b[1] - a[1]).find(([i]) => !used.has(i)) || g.items[0];
+    used.add(item);
+    const image = item.myBackdrop || item.backdrop || item.myPoster || item.poster;
+    const tileNode = el('div', { className: 'genre' },
+      el('b', { textContent: names[id] }), el('small', { textContent: `${g.count} visionnage${g.count > 1 ? 's' : ''}` }));
+    if (image) tileNode.style.backgroundImage = `linear-gradient(transparent 20%, rgba(7, 8, 13, .92)), url(${IMG}w500${image})`;
+    return tileNode;
+  });
+  const episodesLabel = n => `${n} épisode${n > 1 ? 's' : ''}`;
   box.replaceChildren(
     el('div', { className: 'tuiles' },
       tile(Math.round(s.minutes / 60) + ' h', 'devant l\'écran'), tile(s.episodes, 'épisodes'),
@@ -186,16 +201,21 @@ async function renderBilan() {
       bar.style.height = (max ? n / max * 100 : 0) + '%';
       return el('div', { title: n + ' visionnages' }, el('span', {}, bar), el('small', { textContent: 'JFMAMJJASOND'[m] }));
     })),
-    ...(s.shows.length ? [el('h3', { textContent: 'Tes séries de l\'année' }),
-      el('ol', {}, ...s.shows.map(([name, n]) => el('li', { textContent: `${name} · ${n} épisode${n > 1 ? 's' : ''}` })))] : []),
-    ...(topMangas.length ? [el('h3', { textContent: 'Tes mangas de l\'année' }),
-      el('ol', {}, ...topMangas.map(({ m, n }) => el('li', { textContent: `${m.title} · ${n} chapitre${n > 1 ? 's' : ''}` })))] : []),
+    ...(s.shows.length ? [rail('Tes séries de l\'année', s.shows.map(([i, n], rank) => mine(i, episodesLabel(n), '#' + (rank + 1))))] : []),
+    ...(topMangas.length ? [rail('Tes mangas de l\'année', topMangas.map(({ m, n }) => {
+      const node = mangaCard(m);
+      node.querySelector('small').textContent = `${n} chapitre${n > 1 ? 's' : ''}`;
+      return node;
+    }))] : []),
     ...(lovedMangas.length ? [rail('Tes mangas préférés', lovedMangas.map(mangaCard))] : []),
-    ...(genres.length ? [el('h3', { textContent: 'Tes genres' }), el('p', { textContent: genres.join(' · ') })] : []),
+    ...(genres.length ? [el('h3', { textContent: 'Tes genres' }), el('div', { className: 'genres' }, ...genres)] : []),
     ...(s.loved.length ? [rail('Tes coups de cœur', s.loved.map(i => mine(i, '★'.repeat(Math.round(i.rating / 2)))))] : []));
 }
 
-$('#go-bilan').hidden = ![11, 0].includes(new Date().getMonth());
+// visible en décembre seulement : le bilan d'une année disparaît au 1er janvier
+const recapOpen = new Date().getMonth() === 11;
+$('#go-bilan').hidden = !recapOpen;
+document.querySelector('#settings [data-tab="bilan"]').hidden = !recapOpen;
 $('#go-bilan').textContent = `📊 Mon bilan ${recapYear()}`;
 
 // sur PC, « Je regarde quoi ce soir ? » se ferme en cliquant à côté, ou avec Échap

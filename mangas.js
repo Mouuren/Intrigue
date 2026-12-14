@@ -217,15 +217,14 @@ $('#manga-manual').onclick = () => {
 };
 
 // ---------- catalogue : tous les mangas, terminés compris ----------
-const SHELVES = {
-  'Du moment': { orderby: 'month1_pos' }, 'Les plus populaires': { orderby: 'list_reading' }, 'Mieux notés': { orderby: 'rating' },
-  Action: { genre: 'Action' }, Aventure: { genre: 'Adventure' }, Comédie: { genre: 'Comedy' }, Drame: { genre: 'Drama' },
-  Fantasy: { genre: 'Fantasy' }, Horreur: { genre: 'Horror' }, Mystère: { genre: 'Mystery' }, Romance: { genre: 'Romance' },
-  'Science-fiction': { genre: 'Sci-fi' }, 'Tranche de vie': { genre: 'Slice of Life' }, Sport: { genre: 'Sports' }
+const SHELVES = { 'Du moment': 'month1_pos', 'Les plus populaires': 'list_reading', 'Mieux notés': 'rating' };
+const GENRES = {
+  'Tous les genres': '', Action: 'Action', Aventure: 'Adventure', Comédie: 'Comedy', Drame: 'Drama', Fantasy: 'Fantasy',
+  Horreur: 'Horror', Mystère: 'Mystery', Romance: 'Romance', 'Science-fiction': 'Sci-fi', 'Tranche de vie': 'Slice of Life', Sport: 'Sports'
 };
 // les « scans » coréens (webtoons) et chinois ont leur propre type
 const TYPES = { Tout: '', Manga: 'Manga', 'Manhwa / webtoon': 'Manhwa', Manhua: 'Manhua' };
-const catalogue = { shelf: 'Ma lecture', cat: 'Du moment', type: 'Tout', page: 1, items: [], loaded: '' };
+const catalogue = { shelf: 'Ma lecture', cat: 'Du moment', genre: 'Tous les genres', type: 'Tout', page: 1, items: [], loaded: '' };
 
 function catalogueCard(r) {
   const mine_ = extra.mangas[r.id] && !extra.mangas[r.id].deleted;
@@ -245,15 +244,19 @@ async function renderCatalogue(more) {
   $('#manga-catalogue').hidden = catalogue.shelf !== 'Catalogue';
   if (catalogue.shelf !== 'Catalogue') return renderMangas();
 
-  chips($('#manga-cats'), Object.keys(SHELVES), catalogue.cat, n => { catalogue.cat = n; catalogue.page = 1; catalogue.loaded = ''; renderCatalogue(); });
-  chips($('#manga-types'), Object.keys(TYPES), catalogue.type, n => { catalogue.type = n; catalogue.page = 1; catalogue.loaded = ''; renderCatalogue(); });
-  const key = () => catalogue.type + catalogue.cat + catalogue.page;
+  for (const [id, names, field] of [['#manga-cats', SHELVES, 'cat'], ['#manga-genres', GENRES, 'genre'], ['#manga-types', TYPES, 'type']]) {
+    const select = $(id);
+    select.replaceChildren(...Object.keys(names).map(n => el('option', { value: n, textContent: field === 'type' && n === 'Tout' ? 'Tous les types' : n })));
+    select.value = catalogue[field];
+    select.onchange = () => { catalogue[field] = select.value; catalogue.page = 1; catalogue.loaded = ''; renderCatalogue(); };
+  }
+  const key = () => [catalogue.type, catalogue.cat, catalogue.genre, catalogue.page].join('|');
   const wanted = key();
   if (catalogue.loaded !== wanted) {
     if (!more) $('#manga-grid').replaceChildren(el('p', { textContent: 'Chargement…' }));
     $('#manga-more').hidden = true;
     try {
-      const { results } = await callProxy({ browse: { ...SHELVES[catalogue.cat], type: TYPES[catalogue.type] }, page: catalogue.page });
+      const { results } = await callProxy({ browse: { orderby: SHELVES[catalogue.cat], genre: GENRES[catalogue.genre], type: TYPES[catalogue.type] }, page: catalogue.page });
       if (wanted !== key()) return;
       catalogue.items = more ? catalogue.items.concat(results) : results;
       catalogue.loaded = wanted;
