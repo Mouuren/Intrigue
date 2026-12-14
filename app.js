@@ -10,7 +10,7 @@ let lib = migrate(JSON.parse(localStorage.getItem('lib') || '{}'));
 // gone : titres retirés ; hidden : recommandations refusées ; lists : listes perso
 const extra = { gone: {}, hidden: {}, lists: {}, ...JSON.parse(localStorage.getItem('extra') || '{}') };
 const signatures = () => Object.fromEntries(Object.entries(lib)
-  .map(([k, i]) => [k, JSON.stringify([i.watched, i.rating, i.status, i.muted, i.rewatch, i.favs])]));
+  .map(([k, i]) => [k, JSON.stringify([i.watched, i.rating, i.status, i.muted, i.rewatch, i.favs, i.spoil])]));
 let known = signatures();
 
 function store() {
@@ -28,7 +28,8 @@ function save() {
   if (typeof syncSoon === 'function') syncSoon();
 }
 
-const status = msg => $('#status').textContent = msg;
+// "Failed to fetch" et ses variantes ne disent rien à personne
+const status = msg => $('#status').textContent = /fetch|Load failed|NetworkError/i.test(msg) ? 'Pas disponible hors ligne.' : msg;
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -60,7 +61,8 @@ function ask(question, yes, no) {
     const answer = value => { box.close(); resolve(value); };
     box.replaceChildren(el('p', { textContent: question }),
       button(yes, () => answer(true), 'primaire'), button(no, () => answer(false)));
-    box.oncancel = () => resolve(false);
+    // fermé par Échap ou à côté : c'est un refus
+    box.onclose = () => box.open || resolve(false);
     box.showModal();
   });
 }
@@ -143,6 +145,9 @@ function fill(item, d) {
   item.backdrop = d.backdrop_path || null;
   item.genres = (d.genres || []).map(g => g.id);
   item.lang = d.original_language || '';
+  if (item.type === 'movie') item.collection = d.belongs_to_collection?.id || null;
+  item.overview = d.overview || '';
+  item.keywords = (d.keywords?.results || d.keywords?.keywords || item.keywords?.map(name => ({ name })) || []).map(k => k.name);
   item.runtime = d.runtime || d.episode_run_time?.[0] || d.last_episode_to_air?.runtime || (item.type === 'tv' ? 40 : 110);
   if (item.type === 'tv') {
     const n = d.next_episode_to_air;
@@ -158,18 +163,20 @@ function fill(item, d) {
 }
 
 async function refresh() {
-  const old = Object.values(lib).filter(i => !i.checked || i.lang === undefined || (i.type === 'tv' && !i.seasons) || Date.now() - i.checked > 12 * 3600e3);
+  const old = Object.values(lib).filter(i => !i.checked || i.overview === undefined || (i.type === 'movie' && i.collection === undefined) || (i.type === 'tv' && !i.seasons) || Date.now() - i.checked > 12 * 3600e3);
   let done = 0;
-  await each(old, async item => {
+  await each(navigator.onLine ? old : [], async item => {
     try {
-      fill(item, await tmdb(`/${item.type}/${item.id}`));
+      fill(item, await tmdb(`/${item.type}/${item.id}`, { append_to_response: 'keywords' }));
     } catch (e) {
+      // réseau coupé : on garde les anciennes infos
+      if (e instanceof TypeError) return;
       if (!e.message.includes('404')) throw e;
       item.checked = Date.now();
     }
     status(`Mise à jour ${++done}/${old.length}`);
   });
-  if (old.length) save();
+  if (old.length && navigator.onLine) save();
   status('');
 }
 
@@ -222,7 +229,23 @@ function progress(i) {
     el('i', { style: `width:${total ? 100 * seen / total : 0}%` }));
 }
 
+// épisodes diffusés pas encore vus, et le temps que ça représente
+function left(i) {
+  return (i.seasons || []).reduce((sum, [n, count]) => sum + Math.max(0, airedIn(i, n, count) - seenIn(i, n)), 0);
+}
+
+function duration(minutes) {
+  const h = Math.floor(minutes / 60), m = minutes % 60;
+  return h ? `${h} h${m ? ' ' + String(m).padStart(2, '0') : ''}` : `${m} min`;
+}
+
+const catchUp = i => {
+  const n = left(i);
+  return n ? `${n} épisode${n > 1 ? 's' : ''} à rattraper · environ ${duration(n * (i.runtime || 40))}` : '';
+};
+
 // ---------- marquer un épisode ----------
+const SHEET = { append_to_response: 'watch/providers,keywords,videos', include_video_language: 'fr,en,null' };
 // gardée en mémoire 1 h pour ne pas la redemander à chaque retour à l'accueil
 const seasonCache = {};
 function season(id, n) {
@@ -232,12 +255,20 @@ function season(id, n) {
   return seasonCache[k].data;
 }
 
+// titre masqué : final ou mi-saison pas encore vu, ou tout ce qui n'est pas vu si la série est protégée
+const FINALES = { finale: 'Final de saison', mid_season: 'Final de mi-saison' };
+function hiddenName(i, code, e) {
+  if (i && done(i, code)) return '';
+  return FINALES[e.episode_type] || (i?.spoil ? 'Titre masqué' : '');
+}
+const epName = (i, code, e) => hiddenName(i, code, e) || e.name;
+
 async function nextEpisode(i) {
   for (const [n, count] of i.seasons || []) {
     if (seenIn(i, n) >= airedIn(i, n, count)) continue;
     const { episodes } = await season(i.id, n);
     const e = episodes.find(e => e.air_date && e.air_date <= today() && !done(i, `${n}x${e.episode_number}`));
-    if (e) return { item: i, code: `${n}x${e.episode_number}`, label: `S${n} E${e.episode_number} · ${e.name}` };
+    if (e) return { item: i, code: `${n}x${e.episode_number}`, label: `S${n} E${e.episode_number} · ${epName(i, `${n}x${e.episode_number}`, e)}` };
   }
 }
 
@@ -282,8 +313,9 @@ function hero({ item, code, label }) {
     el('div', {},
       el('strong', { textContent: item.title }),
       el('p', { textContent: (item.rewatch ? '↻ ' : '') + label }),
+      el('p', { className: 'reste', textContent: catchUp(item) }),
       el('div', { className: 'actions' },
-        button('✓ Vu', async () => { await mark(item, code); refreshView(); }, 'primaire'),
+        button('+ ' + code.replace(/(\d+)x(\d+)/, 'S$1 E$2') + ' vu', async () => { await mark(item, code); refreshView(); }, 'primaire'),
         button('Détails', () => openSheet('tv', item.id)))));
 }
 
@@ -293,6 +325,16 @@ const upcoming = () => Object.values(lib)
 const soonCard = i => mine(i, `${i.next.label} · ${frDate(i.next.date)}`, countdown(i.next.date));
 
 let trending;
+// garde les fiches des séries en cours pour pouvoir les ouvrir sans réseau
+const kept = new Set();
+function keepOffline(shows) {
+  if (!navigator.onLine || !navigator.serviceWorker?.controller) return;
+  each(shows.filter(i => !kept.has(i.id)), async i => {
+    kept.add(i.id);
+    await tmdb(`/tv/${i.id}`, SHEET).catch(() => kept.delete(i.id));
+  });
+}
+
 async function renderHome() {
   const items = Object.values(lib);
   // les 30 séries regardées le plus récemment
@@ -300,7 +342,7 @@ async function renderHome() {
     .sort((a, b) => (b.last || 0) - (a.last || 0)).slice(0, 30);
   const found = [];
   await each(current, async i => {
-    const next = await nextEpisode(i);
+    const next = await nextEpisode(i).catch(() => null);
     if (next) found.push(next);
   });
   found.sort((a, b) => (b.item.last || 0) - (a.item.last || 0));
@@ -309,6 +351,7 @@ async function renderHome() {
     ['À continuer', found.slice(1).map(({ item, code, label }) => {
       const node = mine(item, label, item.rewatch ? 'Revisionnage' : '');
       node.querySelector('.poster').append(progress(item), plusButton(item, code));
+      node.append(el('small', { className: 'reste', textContent: `${left(item)} restant${left(item) > 1 ? 's' : ''} · ${duration(left(item) * (item.runtime || 40))}` }));
       return node;
     })],
     ['Bientôt', upcoming().map(soonCard)],
@@ -316,14 +359,15 @@ async function renderHome() {
     ['Films à voir', items.filter(i => state(i) === 'Film à voir').map(i => mine(i, ''))]
   ];
   if (localStorage.getItem('key')) {
-    trending ||= (await tmdb('/trending/all/week')).results.filter(r => r.media_type !== 'person');
-    rows.push(['Tendances de la semaine', trending.map(r => fromTmdb(r))]);
+    trending ||= (await tmdb('/trending/all/week').catch(() => null))?.results.filter(r => r.media_type !== 'person');
+    if (trending) rows.push(['Tendances de la semaine', trending.map(r => fromTmdb(r))]);
   }
 
   $('#hero').replaceChildren(found[0] ? hero(found[0]) : el('div', { className: 'vide' },
     el('h2', { textContent: 'Rien à rattraper' }),
     button('Chercher une série', () => go('explore'), 'primaire')));
   $('#rails').replaceChildren(...rows.filter(([, cards]) => cards.length).map(([title, cards]) => rail(title, cards)));
+  keepOffline(current);
 }
 
 // ---------- explorer ----------
@@ -422,7 +466,6 @@ const FILTERS = {
 };
 
 const lists = () => Object.entries(extra.lists).filter(([, l]) => !l.deleted);
-
 function newList(name) {
   const id = 'l' + Date.now();
   extra.lists[id] = { name, items: {}, updated: Date.now() };
@@ -430,21 +473,58 @@ function newList(name) {
   return id;
 }
 
-function listCards(list) {
-  return Object.values(list.items).map(t => card(t.type, t.id, t.title, t.poster));
+const plain = text => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+
+// mes titres dont le titre, le résumé ou les mots-clés contiennent le mot
+function matching(word) {
+  const found = new RegExp('(^|[^a-z0-9])' + plain(word).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return Object.values(lib).filter(i => found.test(plain([i.title, i.overview, ...(i.keywords || [])].join(' | '))));
 }
 
-function autoLists() {
-  const items = Object.values(lib);
-  return CATEGORIES.map(([name, tv, movie]) => {
-    const match = i => {
-      const ids = (i.type === 'tv' ? tv : movie).split('|').map(Number);
-      const anime = i.lang === 'ja' && i.genres?.includes(16);
-      if (name === 'Animés') return anime;
-      return !anime && i.genres?.some(g => ids.includes(g));
-    };
-    return [name, items.filter(match).sort((a, b) => (b.last || 0) - (a.last || 0))];
-  }).filter(([, found]) => found.length);
+// titres du catalogue TMDB portant ce mot-clé (les mots-clés TMDB sont en anglais)
+async function fromKeyword(word) {
+  const { results } = await tmdb('/search/keyword', { query: word });
+  const ids = results.slice(0, 5).map(k => k.id).join('|');
+  return ids ? discover({ with_keywords: ids }, { with_keywords: ids }) : [];
+}
+
+// les plus populaires, séries et films ; null = ce type n'est pas demandé
+async function discover(tv, movie) {
+  const [series = [], films = []] = await Promise.all([['tv', tv], ['movie', movie]].map(async ([type, params]) => params
+    ? (await tmdb('/discover/' + type, { sort_by: 'popularity.desc', ...params })).results.map(r => ({ ...r, media_type: type }))
+    : []));
+  // une série, un film, une série…
+  return Array.from({ length: Math.max(series.length, films.length) }, (_, n) => [series[n], films[n]]).flat().filter(Boolean);
+}
+
+// gardé en mémoire le temps de la visite
+const catalogCache = {};
+function catalog(key, load) {
+  return catalogCache[key] ||= load().catch(() => { delete catalogCache[key]; return []; });
+}
+
+let shown = 'Pas vus et en cours';
+const fresh = i => !i || ['À commencer', 'En cours', 'Film à voir'].includes(state(i));
+const visible = i => shown === 'Tout' || (shown === 'Déjà vus' ? !!i && !fresh(i) : fresh(i));
+
+// mes titres d'abord, puis ceux du catalogue qui ne sont pas dans ma liste
+function cardsFor(found, others = []) {
+  const cards = found.filter(visible).sort((a, b) => (b.last || 0) - (a.last || 0)).map(i => mine(i));
+  if (shown === 'Déjà vus') return cards;
+  return cards.concat(others.filter(r => !lib[r.media_type + ':' + r.id]).map(r => fromTmdb(r)));
+}
+
+async function categoryCards([name, tv, movie]) {
+  const anime = i => i.lang === 'ja' && i.genres?.includes(16);
+  const match = i => {
+    const ids = (i.type === 'tv' ? tv : movie).split('|').map(Number);
+    return name === 'Animés' ? anime(i) : !anime(i) && i.genres?.some(g => ids.includes(g));
+  };
+  const params = genres => !genres ? null
+    : { with_genres: genres, ...(name === 'Animés' && { with_original_language: 'ja' }) };
+  const others = await catalog(name, async () => (await discover(params(tv), params(movie)))
+    .filter(r => name === 'Animés' || !(r.original_language === 'ja' && r.genre_ids?.includes(16))));
+  return cardsFor(Object.values(lib).filter(match), others);
 }
 
 function renderLibrary() {
@@ -458,10 +538,21 @@ function renderLibrary() {
       .sort((a, b) => a.title.localeCompare(b.title)).map(i => mine(i)));
     return;
   }
-  const custom = lists().map(([id, l]) => {
-    const cards = listCards(l);
+  chips($('#shown'), ['Pas vus et en cours', 'Déjà vus', 'Tout'], shown, n => { shown = n; renderLibrary(); });
+  renderLists().catch(e => status(e.message));
+}
+
+let drawing = 0;
+async function renderLists() {
+  const turn = ++drawing;
+  const custom = await Promise.all(lists().map(async ([id, l]) => {
+    const cards = l.keyword
+      ? cardsFor(matching(l.keyword), await catalog('mot:' + l.keyword, () => fromKeyword(l.keyword)))
+      : Object.values(l.items).filter(t => visible(lib[t.type + ':' + t.id]))
+        .map(t => card(t.type, t.id, t.title, t.poster));
     const row = cards.length ? rail(l.name, cards)
-      : el('div', {}, el('h2', { textContent: l.name }), el('p', { textContent: 'Liste vide : ajoute des titres depuis leur fiche.' }));
+      : el('div', {}, el('h2', { textContent: l.name }), el('p', { textContent: l.keyword
+        ? 'Aucun titre trouvé. Pour le catalogue, essaie le mot en anglais.' : 'Rien à afficher ici.' }));
     row.append(button('Supprimer « ' + l.name + ' »', async () => {
       if (!await ask(`Supprimer la liste « ${l.name} » ?`, 'Supprimer', 'Garder')) return;
       Object.assign(extra.lists[id], { deleted: true, items: {}, updated: Date.now() });
@@ -469,9 +560,11 @@ function renderLibrary() {
       renderLibrary();
     }, 'lien'));
     return row;
-  });
+  }));
+  const auto = await Promise.all(CATEGORIES.map(async c => [c[0], await categoryCards(c)]));
+  if (turn !== drawing) return;
   $('#custom').replaceChildren(...custom);
-  $('#auto').replaceChildren(...autoLists().map(([name, found]) => rail(name, found.map(i => mine(i)))));
+  $('#auto').replaceChildren(...auto.filter(([, cards]) => cards.length).map(([name, cards]) => rail(name, cards)));
 }
 
 // choisir les listes d'un titre
@@ -481,7 +574,7 @@ function pickLists(type, d) {
   const input = el('input', { placeholder: 'Nouvelle liste', maxLength: 40 });
   const draw = () => box.replaceChildren(
     el('p', { textContent: 'Ajouter à une liste' }),
-    ...lists().map(([id, l]) => {
+    ...lists().filter(([, l]) => !l.keyword).map(([id, l]) => {
       const check = el('input', {
         type: 'checkbox', checked: !!l.items[k],
         onchange: () => {
@@ -513,7 +606,7 @@ function pickLists(type, d) {
 // ---------- fiche ----------
 async function openSheet(type, id) {
   try {
-    const d = await tmdb(`/${type}/${id}`, { append_to_response: 'watch/providers' });
+    const d = await tmdb(`/${type}/${id}`, SHEET);
     const k = type + ':' + id;
     if (lib[k]) { fill(lib[k], d); save(); }
     drawDetail(type, d);
@@ -547,6 +640,48 @@ function stars(value, choose) {
     star.ariaLabel = `${n} étoile${n > 1 ? 's' : ''} sur 5`;
     return star;
   }));
+}
+
+// VF, VOSTFR, sinon VO avec les sous-titres français de YouTube
+function trailers(d) {
+  const videos = (d.videos?.results || []).filter(v => v.site === 'YouTube' && ['Trailer', 'Teaser'].includes(v.type));
+  const best = test => videos.filter(test)
+    .sort((a, b) => (b.type === 'Trailer') - (a.type === 'Trailer') || (b.published_at || '').localeCompare(a.published_at || ''))[0];
+  const vost = v => /vost/i.test(v.name);
+  const found = [['VF', best(v => v.iso_639_1 === 'fr' && !vost(v))], ['VOSTFR', best(vost)]];
+  if (!found[1][1]) found.push(['VO sous-titrée', best(v => v.iso_639_1 === 'en' && !vost(v))]);
+  return el('div', { className: 'annonces' }, ...found.filter(([, v]) => v).map(([label, v]) => el('a', {
+    href: `https://www.youtube.com/watch?v=${v.key}${label === 'VF' ? '' : '&cc_load_policy=1&cc_lang_pref=fr&hl=fr'}`,
+    target: '_blank', rel: 'noopener', textContent: '▶ Bande-annonce ' + label
+  })));
+}
+
+// résumé des 3 derniers épisodes vus
+async function lastSeen(i) {
+  const codes = Object.keys(i.watched).filter(c => done(i, c)).map(c => c.split('x').map(Number))
+    .filter(([n]) => n > 0).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(-3);
+  const found = [];
+  for (const [n, number] of codes) {
+    const e = (await season(i.id, n)).episodes.find(e => e.episode_number === number);
+    if (e) found.push({ n, e });
+  }
+  return found;
+}
+
+function recap(i, before) {
+  const months = i.last ? Math.floor((Date.now() - i.last) / 2.6e9) : 0;
+  const open = button(months ? `↩ Où j'en étais ? (pas regardée depuis ${months} mois)` : '↩ Où j\'en étais ?', async () => {
+    try {
+      const found = await lastSeen(i);
+      open.replaceWith(el('div', { className: 'recap' }, el('h3', { textContent: 'Où j\'en étais' }),
+        ...found.flatMap(({ n, e }) => [el('b', { textContent: `S${n} E${e.episode_number} · ${e.name}` }),
+          el('p', { textContent: e.overview || 'Pas de résumé pour cet épisode.' })])));
+    } catch (e) {
+      status(e.message);
+      toast('Résumé indisponible pour le moment.');
+    }
+  }, 'option');
+  before.before(el('div', { className: 'options' }, open));
 }
 
 function drawDetail(type, d) {
@@ -583,6 +718,8 @@ function drawDetail(type, d) {
       chip(item.status === 'En pause' ? '▶ Reprendre' : '⏸ Mettre en pause', item.status === 'En pause', toggle('En pause')),
       chip(item.status === 'Abandonnée' ? '▶ Je m\'y remets' : '✕ Abandonner', item.status === 'Abandonnée', toggle('Abandonnée')),
       chip(item.muted ? '🔕 Sorties masquées' : '🔔 Sorties annoncées', !item.muted, () => { item.muted = !item.muted; update(); }));
+    options.append(chip(item.spoil ? '🙈 Titres masqués' : '🙈 Masquer les titres à venir', !!item.spoil,
+      () => { item.spoil = !item.spoil; update(); }));
     if (item.rewatch) options.append(chip('⏹ Arrêter le revisionnage', true, () => { delete item.rewatch; update(); }));
     else if (Object.keys(item.watched).length) options.append(chip('↻ Revoir la série', false, () => {
       item.rewatch = Date.now();
@@ -600,9 +737,40 @@ function drawDetail(type, d) {
     stars(item?.rating, value => { follow().rating = value; update(); }),
     el('p', { textContent: d.overview || 'Pas de résumé.' }),
     providers(d),
+    trailers(d),
     main, options);
+  if (item && type === 'tv' && Object.keys(item.watched).length) recap(item, main);
+  if (item && catchUp(item) && type === 'tv') main.before(el('p', { className: 'reste', textContent: catchUp(item) }));
+  if (d.belongs_to_collection) saga(box, d);
+  if (!toastBox.hidden) box.append(toastBox);
+  if (type === 'tv' && item) quickButton(item, d, main);
   if (plays) box.append(el('p', { textContent: seenText(plays) }));
   if (type === 'tv') drawSeasons(box, d, follow);
+}
+
+// "marquer l'épisode suivant" sans chercher la bonne saison
+async function quickButton(item, d, before) {
+  const next = await nextEpisode(item);
+  if (!next || !before.isConnected) return;
+  const code = next.code.replace(/(\d+)x(\d+)/, 'S$1 E$2');
+  before.before(button(`+ Marquer ${code} comme vu`, async () => { await mark(item, next.code); drawDetail('tv', d); }, 'primaire rapide'));
+}
+
+// les autres films de la saga, dans l'ordre de sortie
+async function saga(box, d) {
+  const place = el('div', { className: 'saga' });
+  box.append(place);
+  try {
+    const { name, parts } = await tmdb('/collection/' + d.belongs_to_collection.id);
+    const films = parts.sort((a, b) => (a.release_date || '9999').localeCompare(b.release_date || '9999'));
+    const seen = r => !!lib['movie:' + r.id]?.watched.film;
+    place.append(
+      el('h3', { textContent: `${name} · ${films.filter(seen).length}/${films.length} vus` }),
+      el('div', { className: 'rail' }, ...films.map((r, n) => card('movie', r.id, r.title, r.poster_path,
+        `${n + 1}. ${r.release_date?.slice(0, 4) || 'à venir'}${r.id === d.id ? ' · ce film' : ''}`, seen(r) ? '✓ Vu' : ''))));
+  } catch {
+    place.append(el('p', { textContent: 'Saga indisponible pour le moment.' }));
+  }
 }
 
 function drawSeasons(box, d, follow) {
@@ -651,6 +819,10 @@ function drawSeasons(box, d, follow) {
       });
       const info = [e.air_date && frDate(e.air_date), plays && seenText(plays)].filter(Boolean).join(' · ');
       const fav = !!item?.favs?.[code];
+      const mask = hiddenName(item, code, e);
+      const title = el('span', { textContent: `${e.episode_number}. ${mask || e.name}`, className: mask ? 'masque' : '' });
+      // toucher le titre masqué le révèle
+      if (mask) title.onclick = event => { event.preventDefault(); title.textContent = `${e.episode_number}. ${e.name}`; title.className = ''; };
       const heart = button(fav ? '♥' : '♡', () => {
         const i = follow();
         i.favs = { ...i.favs };
@@ -662,7 +834,7 @@ function drawSeasons(box, d, follow) {
       heart.ariaLabel = 'Épisode favori';
       const line = el('div', { className: 'line' },
         el('label', { className: 'ep' }, check,
-          el('div', {}, `${e.episode_number}. ${e.name}`, el('small', { textContent: info }))),
+          el('div', {}, title, el('small', { textContent: info }))),
         heart);
       if (plays) {
         const again = button('↻', async () => { await mark(follow(), code); drawDetail('tv', d); }, 'icone');
@@ -765,8 +937,136 @@ $('#restore').onchange = async e => {
 $('#key').value = localStorage.getItem('key') || '';
 $('#key').onchange = e => { localStorage.setItem('key', e.target.value.trim()); save(); };
 
+let week = 0;
+async function renderWeek() {
+  const monday = new Date();
+  monday.setHours(12, 0, 0, 0);
+  monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7 + 7 * week);
+  const days = Array.from({ length: 7 }, (_, n) => {
+    const d = new Date(monday);
+    d.setDate(d.getDate() + n);
+    return day(d);
+  });
+  const [from, to] = [days[0], days[6]];
+  const short = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  $('#week-label').textContent = week === 0 ? 'Cette semaine' : week === 1 ? 'La semaine prochaine' : `${short(from)} – ${short(to)}`;
+
+  const asked = week;
+  const out = [];
+  const followed = Object.values(lib).filter(i => !i.muted && i.status !== 'Abandonnée');
+  for (const i of followed)
+    if (i.type === 'movie' && i.next?.date >= from && i.next.date <= to) out.push({ i, date: i.next.date, label: 'Film' });
+
+  // séries qui diffusent : on regarde la saison en cours et la suivante annoncée
+  const airing = followed.filter(i => i.type === 'tv' && (i.next || !i.ended && i.aired));
+  await each(airing, async i => {
+    const numbers = new Set([i.aired?.[0], Number(i.next?.label.match(/^S(\d+)/)?.[1])].filter(Boolean));
+    if (i.next && i.next.date > to && week >= 0) return;
+    for (const n of numbers) {
+      const data = await season(i.id, n).catch(() => null);
+      for (const e of data?.episodes || [])
+        if (e.air_date >= from && e.air_date <= to) out.push({ i, date: e.air_date, label: `S${n} E${e.episode_number} · ${epName(i, `${n}x${e.episode_number}`, e)}` });
+    }
+  });
+  if (asked !== week) return;
+
+  $('#week').replaceChildren(...days.map(date => {
+    const found = out.filter(o => o.date === date).sort((a, b) => a.i.title.localeCompare(b.i.title));
+    if (!found.length) return '';
+    const name = new Date(date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    return el('div', { className: date === today() ? 'jour aujourdhui' : 'jour' }, el('h3', { textContent: name }),
+      ...found.map(({ i, label }) => el('div', { className: 'sortie', onclick: () => openSheet(i.type, i.id) },
+        i.poster ? el('img', { src: IMG + 'w154' + i.poster, alt: '' }) : el('span', { className: 'mini' }),
+        el('div', {}, el('b', { textContent: i.title }), el('small', { textContent: label })))));
+  }));
+  if (!out.length) $('#week').replaceChildren(el('p', { id: 'week-empty', textContent: 'Aucune sortie de ta liste cette semaine-là.' }));
+}
+
+// ---------- je regarde quoi ce soir ? ----------
+const TIMES = { '30 min': 35, '1 h': 70, '2 h': 135, 'Toute la soirée': 999 };
+const tonight = { kind: '', time: '', moods: new Set(), pool: null, turn: 0 };
+
+function renderTonight() {
+  const reset = () => { Object.assign(tonight, { pool: null, turn: 0 }); $('#pick').replaceChildren(); renderTonight(); };
+  chips($('#kind'), ['Série', 'Film'], tonight.kind, n => { tonight.kind = n; tonight.moods.clear(); reset(); });
+  chips($('#time'), Object.keys(TIMES), tonight.time, n => { tonight.time = n; reset(); });
+  const column = tonight.kind === 'Film' ? 2 : 1;
+  $('#moods').replaceChildren(...CATEGORIES.filter(c => c[column]).map(([name]) => button(name, () => {
+    tonight.moods.delete(name) || tonight.moods.add(name);
+    reset();
+  }, tonight.moods.has(name) ? 'chip actif' : 'chip')));
+}
+
+const shuffle = list => list.map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+
+// deux réserves : des nouveautés pour moi, et ce que j'ai déjà dans ma liste
+async function candidates() {
+  const type = tonight.kind === 'Film' ? 'movie' : 'tv', max = TIMES[tonight.time];
+  const wanted = CATEGORIES.filter(c => tonight.moods.has(c[0]));
+  const anime = (lang, genres) => lang === 'ja' && genres?.includes(16);
+
+  const fits = i => {
+    if (i.type !== type || (i.runtime || 0) > max) return false;
+    if (type === 'movie' ? state(i) !== 'Film à voir' : !['En cours', 'À commencer'].includes(state(i))) return false;
+    return !wanted.length || wanted.some(([name, tv, movie]) => name === 'Animés' ? anime(i.lang, i.genres)
+      : (type === 'tv' ? tv : movie).split('|').some(g => i.genres?.includes(+g)));
+  };
+
+  const queries = (wanted.length ? wanted : [null]).map(c => ({
+    sort_by: 'popularity.desc', 'vote_count.gte': 100, 'vote_average.gte': 6,
+    page: 1 + Math.floor(Math.random() * 3),
+    ...(max < 999 && { 'with_runtime.lte': max }),
+    ...(c && { with_genres: c[type === 'tv' ? 1 : 2] }),
+    ...(c?.[0] === 'Animés' && { with_original_language: 'ja' })
+  }));
+  let results = (await Promise.all(queries.map(q => tmdb('/discover/' + type, q).catch(() => null))))
+    .flatMap(r => r?.results || []);
+  // une catégorie rare peut ne pas avoir 3 pages
+  if (!results.length) results = (await Promise.all(queries.map(q => tmdb('/discover/' + type, { ...q, page: 1 }).catch(() => null))))
+    .flatMap(r => r?.results || []);
+  const fresh = [...new Map(results.filter(r => !lib[type + ':' + r.id] && !extra.hidden[type + ':' + r.id])
+    .map(r => [r.id, { type, id: r.id }])).values()];
+  return { fresh: shuffle(fresh), mine: shuffle(Object.values(lib).filter(fits).map(i => ({ type, id: i.id, known: true }))) };
+}
+
+async function propose() {
+  if (!tonight.kind || !tonight.time) return toast('Choisis série ou film, puis ton temps.');
+  const box = $('#pick');
+  box.replaceChildren(el('p', { className: 'proposition', textContent: 'Je cherche…' }));
+  try {
+    tonight.pool ||= await candidates();
+    const { fresh, mine: known } = tonight.pool;
+    // trois nouveautés pour un titre de ma liste
+    const source = (tonight.turn++ % 4 === 3 && known.length) || !fresh.length ? known : fresh;
+    const chosen = source.shift();
+    if (!chosen) {
+      tonight.pool = null;
+      return box.replaceChildren(el('p', { className: 'proposition', textContent: navigator.onLine
+        ? 'Plus rien avec ces critères. Essaie avec plus de temps ou d\'autres catégories.' : 'Hors ligne : rien à proposer depuis ta liste.' }));
+    }
+    const d = await tmdb(`/${chosen.type}/${chosen.id}`, SHEET);
+    const minutes = d.runtime || d.episode_run_time?.[0] || d.last_episode_to_air?.runtime;
+    const facts = [chosen.known ? 'Dans ta liste' : 'Nouveau pour toi',
+      minutes && (chosen.type === 'tv' ? `épisodes de ${duration(minutes)}` : duration(minutes)),
+      d.genres?.slice(0, 2).map(g => g.name).join(', ')].filter(Boolean).join(' · ');
+    box.replaceChildren(el('div', { className: 'proposition' },
+      d.poster_path ? el('img', { src: IMG + 'w342' + d.poster_path, alt: '' }) : '',
+      el('strong', { textContent: d.name || d.title }),
+      el('p', { textContent: facts }),
+      el('p', { className: 'synopsis', textContent: d.overview || '' }),
+      providers(d),
+      el('div', { className: 'actions' },
+        button('Autre chose', propose),
+        button('Ça me tente', () => openSheet(chosen.type, chosen.id), 'primaire'))));
+    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch (e) {
+    box.replaceChildren();
+    status(e.message);
+  }
+}
+
 async function go(tab) {
-  if (!['home', 'explore', 'library', 'soon', 'settings', 'all'].includes(tab))
+  if (!['home', 'explore', 'library', 'soon', 'tonight', 'settings', 'all'].includes(tab))
     tab = localStorage.getItem('key') ? 'home' : 'settings';
   history.replaceState(null, '', '#' + tab);
   document.querySelectorAll('section').forEach(s => s.classList.toggle('active', s.id === tab));
@@ -779,10 +1079,10 @@ async function go(tab) {
     if (tab === 'library') renderLibrary();
     if (tab === 'soon') {
       await refresh();
-      $('#soon .grid').replaceChildren(...upcoming().map(soonCard));
-      if (!upcoming().length) status('Aucune sortie annoncée dans ta liste.');
+      await renderWeek();
     }
-    if (tab === 'settings') renderFavorites();
+    if (tab === 'tonight') renderTonight();
+    if (tab === 'settings') { renderFavorites(); if (typeof drawPush === 'function') drawPush(); }
     if (tab === 'all') {
       $('#all h2').textContent = all.title;
       $('#all .grid').replaceChildren(...all.nodes);
@@ -813,6 +1113,38 @@ $('#newlist').onsubmit = e => {
   input.value = '';
   renderLibrary();
 };
+$('#newsmart').onsubmit = e => {
+  e.preventDefault();
+  const input = $('#newsmart input');
+  const word = input.value.trim();
+  if (word) {
+    extra.lists[newList(word[0].toUpperCase() + word.slice(1))].keyword = word;
+    save();
+  }
+  input.value = '';
+  renderLibrary();
+};
 $('#back').onclick = () => go(all.from);
+$('#find').onclick = () => { tonight.pool = null; tonight.turn = 0; propose(); };
+$('#prev').onclick = () => { week--; renderWeek(); };
+$('#next-week').onclick = () => { week++; renderWeek(); };
+
+const network = () => { $('#offline').hidden = navigator.onLine; };
+addEventListener('offline', network);
+addEventListener('online', () => { network(); refreshView(); if (typeof sync === 'function') sync(); });
+network();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
+
+// Échap ferme la fenêtre du dessus, sinon quitte "Tout voir" ; toucher à côté ferme aussi
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  const open = [$('#ask'), $('#detail')].find(box => box.open);
+  if (open) { e.preventDefault(); open.close(); }
+  else if (location.hash === '#all') go(all.from);
+});
+for (const box of [$('#ask'), $('#detail')]) box.addEventListener('mousedown', e => {
+  const r = box.getBoundingClientRect();
+  if (e.target === box && (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right)) box.close();
+});
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { go(b.dataset.tab); scrollTo(0, 0); });
 go(location.hash.slice(1));

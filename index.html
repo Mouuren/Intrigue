@@ -19,19 +19,21 @@
       <span id="streak" title="Jours d'affilée"></span>
       <button data-tab="explore" aria-label="Chercher"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
       <button data-tab="settings" aria-label="Réglages"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+      <button data-tab="home" aria-label="Accueil"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
     </div>
   </header>
   <nav>
     <button data-tab="home">Accueil</button>
     <button data-tab="explore">Explorer</button>
     <button data-tab="library">Ma liste</button>
-    <button data-tab="soon">Bientôt</button>
+    <button data-tab="soon">Calendrier</button>
   </nav>
 
   <main>
+  <p id="offline" hidden>Hors ligne : tes changements seront synchronisés au retour du réseau.</p>
   <p id="status"></p>
 
-  <section id="home"><div id="hero"></div><div id="rails"></div></section>
+  <section id="home"><div id="hero"></div><button id="go-tonight" data-tab="tonight">🌙 Je regarde quoi ce soir ?</button><div id="rails"></div></section>
 
   <section id="explore">
     <form id="search">
@@ -51,18 +53,38 @@
       <div id="library-items" class="grid"></div>
     </div>
     <div id="mylists">
+      <div id="shown" class="chips"></div>
       <form id="newlist"><input placeholder="Nom d'une nouvelle liste" maxlength="40"><button class="primaire">Créer</button></form>
+      <form id="newsmart"><input placeholder="Liste auto : un mot-clé (ex. vampire)" maxlength="30"><button class="primaire">Créer</button></form>
       <div id="custom"></div>
       <h2 class="separe">Par catégorie</h2>
       <div id="auto"></div>
     </div>
   </section>
 
-  <section id="soon"><h2>Bientôt</h2><div class="grid"></div></section>
+  <section id="soon"><h2>Calendrier</h2>
+    <div class="semaine"><button id="prev" aria-label="Semaine précédente">‹</button><b id="week-label"></b><button id="next-week" aria-label="Semaine suivante">›</button></div>
+    <div id="week"></div>
+  </section>
+
+  <section id="tonight"><h2>Je regarde quoi ce soir ?</h2>
+    <h3>Une série ou un film ?</h3><div id="kind" class="chips"></div>
+    <h3>Tu as combien de temps ?</h3><div id="time" class="chips"></div>
+    <h3>Des envies ? (facultatif)</h3><div id="moods" class="chips"></div>
+    <button id="find" class="primaire">Trouver</button>
+    <div id="pick"></div>
+  </section>
 
   <section id="all"><div class="titre"><button id="back">‹ Retour</button><h2></h2></div><div class="grid"></div></section>
 
   <section id="settings"><h2>Réglages</h2>
+    <h3>Rappels</h3>
+    <div id="push">
+      <p id="push-state"></p>
+      <button id="push-on" class="primaire" hidden>Activer les notifications</button>
+      <button id="push-test" hidden>Envoyer un test</button>
+      <button id="push-off" hidden>Désactiver</button>
+    </div>
     <h3>Mes épisodes favoris</h3>
     <div id="favorites"></div>
     <h3>Synchro téléphone et PC</h3>
@@ -100,5 +122,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
   <script src="app.js"></script>
   <script src="sync.js"></script>
+  <script src="rappels.js"></script>
 </body>
 </html>

@@ -20,7 +20,7 @@ function merge(remote) {
     const mine = lib[k];
     if (!mine) lib[k] = theirs;
     else if ((theirs.updated || 0) > (mine.updated || 0)) {
-      delete mine.rating; delete mine.status; delete mine.muted; delete mine.rewatch; delete mine.favs;
+      delete mine.rating; delete mine.status; delete mine.muted; delete mine.rewatch; delete mine.favs; delete mine.spoil;
       Object.assign(mine, theirs);
     } else if ((theirs.updated || 0) === (mine.updated || 0)) {
       for (const [code, plays] of Object.entries(theirs.watched))
@@ -30,6 +30,7 @@ function merge(remote) {
       mine.muted ??= theirs.muted;
       mine.rewatch ??= theirs.rewatch;
       mine.favs ??= theirs.favs;
+      mine.spoil ??= theirs.spoil;
     }
   }
   for (const [id, theirs] of Object.entries(remote.extra?.lists || {}))
@@ -38,7 +39,7 @@ function merge(remote) {
 }
 
 async function pushPull() {
-  if (!user) return;
+  if (!user || !navigator.onLine) return;
   const { data: row, error } = await db.from('intrigue').select('data').maybeSingle();
   if (error) throw error;
 

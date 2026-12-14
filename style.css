@@ -147,3 +147,52 @@ dialog .line button.coeur { color: #ff5c8a; }
 #ask form { display: flex; gap: 8px; margin-top: 12px; }
 #ask .choix { display: flex; gap: 12px; align-items: center; padding: 8px 0; }
 #toast { position: fixed; z-index: 3; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 88px); max-width: 440px; margin: auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 10px 10px 18px; border-radius: 18px; background: #fff; color: #111; font-weight: 600; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+
+header div { gap: 8px; }
+#newsmart { display: flex; gap: 8px; margin-top: 10px; padding: 0 20px; }
+button.rapide { width: 100%; margin-top: 18px; }
+.rapide + .principal { margin-top: 12px; }
+@media (max-width: 370px) { header { padding-left: 12px; padding-right: 12px; } header div { gap: 5px; } h1 { font-size: 1.25rem; } #streak { padding: 8px 10px; } }
+
+/* ---------- rattrapage, ce soir, calendrier, sagas, hors ligne ---------- */
+#offline { margin: calc(env(safe-area-inset-top) + 72px) 20px 0; padding: 10px 16px; border-radius: 14px; background: var(--carte); color: var(--accent); }
+.hero .reste { margin-top: 2px; font-size: .9rem; color: var(--accent); opacity: 1; }
+.card .reste { display: block; color: var(--accent); }
+dialog p.reste { margin-top: 12px; color: var(--accent); }
+#go-tonight { display: block; width: calc(100% - 40px); margin: 6px 20px 0; padding: 16px; font-size: 1.05rem; }
+#tonight h3 { padding: 4px 20px 10px; color: var(--doux); font-size: .95rem; }
+#find { display: block; width: calc(100% - 40px); margin: 10px 20px 0; }
+.proposition { margin: 22px 20px 0; padding: 16px; border-radius: 24px; background: var(--carte); text-align: center; }
+.proposition img { width: 180px; max-width: 60%; border-radius: 16px; }
+.proposition strong { display: block; margin-top: 10px; font-size: 1.6rem; line-height: 1.1; }
+.proposition p { margin-top: 8px; color: var(--doux); }
+.proposition .synopsis { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.proposition .actions { display: flex; gap: 10px; margin-top: 16px; }
+.proposition .actions button { flex: 1; }
+.semaine { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 20px 6px; }
+.semaine b { text-align: center; }
+.jour h3 { padding: 16px 20px 8px; font-size: 1rem; }
+.jour h3::first-letter { text-transform: uppercase; }
+.jour.aujourdhui h3 { color: var(--accent); }
+.sortie { display: flex; align-items: center; gap: 14px; margin: 0 20px 8px; padding: 8px; border-radius: 18px; background: var(--carte); cursor: pointer; }
+.sortie img, .sortie .mini { width: 52px; height: 76px; flex-shrink: 0; border-radius: 10px; object-fit: cover; background: #252736; }
+.sortie small { display: block; color: var(--doux); }
+#week-empty { padding: 30px 20px; color: var(--doux); text-align: center; }
+dialog .saga { margin-top: 24px; }
+dialog .saga h3 { margin-bottom: 10px; }
+dialog .saga .rail { margin: 0 -20px; }
+dialog .saga .card { width: 110px; }
+
+/* ---------- où j'en étais, bandes-annonces, anti-spoil, rappels ---------- */
+.annonces { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.annonces a { padding: 9px 16px; border-radius: 99px; background: linear-gradient(#34374a, #252736); color: #fff; font-weight: 600; font-size: .9rem; text-decoration: none; }
+.recap { margin-top: 16px; padding: 14px 16px; border-radius: 18px; background: var(--carte); }
+.recap h3 { font-size: 1rem; }
+.recap b { display: block; margin-top: 12px; }
+.recap p { font-size: .92rem; }
+dialog .ep .masque { color: var(--accent); }
+#push { margin: 0 20px 24px; }
+#push p { margin-bottom: 12px; padding: 0; color: var(--doux); }
+#settings #push button { margin: 0 8px 8px 0; }
+.annonces + .options { margin-top: 12px; }
+#settings h3 { margin-top: 22px; }
