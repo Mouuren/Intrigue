@@ -8,9 +8,9 @@ const frDate = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { day: 'n
 // watched : { "1x2": [dates] } pour une série, { film: [dates] } pour un film (0 = date inconnue)
 let lib = migrate(JSON.parse(localStorage.getItem('lib') || '{}'));
 // gone : titres retirés ; hidden : recommandations refusées ; lists : listes perso
-const extra = { gone: {}, hidden: {}, lists: {}, ...JSON.parse(localStorage.getItem('extra') || '{}') };
+const extra = { gone: {}, hidden: {}, lists: {}, mangas: {}, ...JSON.parse(localStorage.getItem('extra') || '{}') };
 const signatures = () => Object.fromEntries(Object.entries(lib)
-  .map(([k, i]) => [k, JSON.stringify([i.watched, i.rating, i.status, i.muted, i.rewatch, i.favs, i.spoil])]));
+  .map(([k, i]) => [k, JSON.stringify([i.watched, i.rating, i.status, i.muted, i.rewatch, i.favs, i.spoil, i.note, i.notes])]));
 let known = signatures();
 
 function store() {
@@ -186,8 +186,10 @@ function card(type, id, title, poster, info = '', badge) {
   if (poster) frame.append(el('img', { src: IMG + 'w342' + poster, alt: '', loading: 'lazy' }));
   else frame.append(el('span', { className: 'sans-image', textContent: title }));
   if (badge) frame.append(el('span', { className: 'badge', textContent: badge }));
-  return el('div', { className: 'card', onclick: () => openSheet(type, id) },
+  const node = el('div', { className: 'card', onclick: () => openSheet(type, id) },
     frame, el('b', { textContent: title }), el('small', { textContent: info }));
+  node.dataset.k = type + ':' + id;
+  return node;
 }
 
 const mine = (i, info = state(i), badge) => card(i.type, i.id, i.title, i.poster, info, badge);
@@ -245,7 +247,7 @@ const catchUp = i => {
 };
 
 // ---------- marquer un épisode ----------
-const SHEET = { append_to_response: 'watch/providers,keywords,videos', include_video_language: 'fr,en,null' };
+const SHEET = { append_to_response: 'watch/providers,keywords,videos,credits,aggregate_credits', include_video_language: 'fr,en,null' };
 // gardée en mémoire 1 h pour ne pas la redemander à chaque retour à l'accueil
 const seasonCache = {};
 function season(id, n) {
@@ -528,9 +530,11 @@ async function categoryCards([name, tv, movie]) {
 }
 
 function renderLibrary() {
-  chips($('#shelves'), ['Mes titres', 'Mes listes'], shelf, n => { shelf = n; renderLibrary(); });
+  chips($('#shelves'), ['Mes titres', 'Mes listes', 'À deux'], shelf, n => { shelf = n; renderLibrary(); });
   $('#titles').hidden = shelf !== 'Mes titres';
   $('#mylists').hidden = shelf !== 'Mes listes';
+  $('#duo').hidden = shelf !== 'À deux';
+  if (shelf === 'À deux') return renderDuo();
 
   if (shelf === 'Mes titres') {
     chips($('#filters'), Object.keys(FILTERS), filter, n => { filter = n; renderLibrary(); });
@@ -730,6 +734,7 @@ function drawDetail(type, d) {
   }
 
   const box = $('#detail');
+  if (typeof duo !== 'undefined' && duo?.b) main.append(button('👥 Proposer à deux', () => duoAdd(type, d)));
   box.replaceChildren(
     button('✕', () => box.close(), 'fermer'),
     ...(d.backdrop_path ? [el('img', { className: 'banniere', src: IMG + 'w780' + d.backdrop_path, alt: '' })] : []),
@@ -738,7 +743,7 @@ function drawDetail(type, d) {
     el('p', { textContent: d.overview || 'Pas de résumé.' }),
     providers(d),
     trailers(d),
-    main, options);
+    main, options, noteField(item, follow), castRow(type, d));
   if (item && type === 'tv' && Object.keys(item.watched).length) recap(item, main);
   if (item && catchUp(item) && type === 'tv') main.before(el('p', { className: 'reste', textContent: catchUp(item) }));
   if (d.belongs_to_collection) saga(box, d);
@@ -832,10 +837,14 @@ function drawSeasons(box, d, follow) {
         redraw();
       }, fav ? 'icone coeur' : 'icone');
       heart.ariaLabel = 'Épisode favori';
+      const note = item?.notes?.[code];
+      const source = Object.assign(() => follow(), { key: 'tv:' + d.id });
+      const pen = button('✎', () => editEpisodeNote(source, code, `S${n} E${e.episode_number} · ma note`, redraw), note ? 'icone notee' : 'icone');
+      pen.ariaLabel = pen.title = 'Note sur l\'épisode';
       const line = el('div', { className: 'line' },
         el('label', { className: 'ep' }, check,
-          el('div', {}, title, el('small', { textContent: info }))),
-        heart);
+          el('div', {}, title, el('small', { textContent: info }), ...(note ? [el('small', { className: 'ma-note', textContent: '✎ ' + note })] : []))),
+        pen, heart);
       if (plays) {
         const again = button('↻', async () => { await mark(follow(), code); drawDetail('tv', d); }, 'icone');
         again.ariaLabel = again.title = 'Revu aujourd\'hui';
@@ -920,13 +929,16 @@ $('#trakt').onchange = async e => {
 };
 
 $('#backup').onclick = () => {
-  const blob = new Blob([JSON.stringify(lib)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ lib, extra })], { type: 'application/json' });
   el('a', { href: URL.createObjectURL(blob), download: `intrigue-${today()}.json` }).click();
 };
 
 $('#restore').onchange = async e => {
   try {
-    lib = migrate(JSON.parse(await e.target.files[0].text()));
+    const data = JSON.parse(await e.target.files[0].text());
+    // les anciennes sauvegardes ne contenaient que la liste
+    lib = migrate(data.lib || data);
+    if (data.extra) Object.assign(extra, data.extra);
     save();
     status('Sauvegarde restaurée.');
   } catch {
@@ -976,14 +988,15 @@ async function renderWeek() {
     }
   });
   if (asked !== week) return;
+  out.push(...mangaWeek(days).map(o => ({ ...o, i: o.manga })));
 
   $('#week').replaceChildren(...days.map(date => {
     const found = out.filter(o => o.date === date).sort((a, b) => a.i.title.localeCompare(b.i.title));
     if (!found.length) return '';
     const name = new Date(date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
     return el('div', { className: date === today() ? 'jour aujourdhui' : 'jour' }, el('h3', { textContent: name }),
-      ...found.map(({ i, label, complete }) => el('div', { className: complete ? 'sortie complete' : 'sortie', onclick: () => openSheet(i.type, i.id) },
-        i.poster ? el('img', { src: IMG + 'w154' + i.poster, alt: '' }) : el('span', { className: 'mini' }),
+      ...found.map(({ i, label, complete, manga }) => el('div', { className: complete ? 'sortie complete' : 'sortie', onclick: () => manga ? openManga(manga.id) : openSheet(i.type, i.id) },
+        manga?.cover ? el('img', { src: coverUrl(manga), alt: '' }) : i.poster ? el('img', { src: IMG + 'w154' + i.poster, alt: '' }) : el('span', { className: 'mini' }),
         el('div', {}, ...(complete ? [el('span', { className: 'entiere', textContent: 'Saison complète' })] : []),
           el('b', { textContent: i.title }), el('small', { textContent: label })))));
   }));
@@ -1074,7 +1087,7 @@ async function propose() {
 }
 
 async function go(tab) {
-  if (!['home', 'explore', 'library', 'soon', 'tonight', 'settings', 'all'].includes(tab))
+  if (!['home', 'explore', 'library', 'soon', 'tonight', 'settings', 'all', 'mangas', 'bilan'].includes(tab))
     tab = localStorage.getItem('key') ? 'home' : 'settings';
   history.replaceState(null, '', '#' + tab);
   document.querySelectorAll('section').forEach(s => s.classList.toggle('active', s.id === tab));
@@ -1090,6 +1103,8 @@ async function go(tab) {
       await renderWeek();
     }
     if (tab === 'tonight') renderTonight();
+    if (tab === 'mangas') await showMangas();
+    if (tab === 'bilan') await renderBilan();
     if (tab === 'settings') { renderFavorites(); if (typeof drawPush === 'function') drawPush(); }
     if (tab === 'all') {
       $('#all h2').textContent = all.title;
@@ -1155,4 +1170,4 @@ for (const box of [$('#ask'), $('#detail')]) box.addEventListener('mousedown', e
   if (e.target === box && (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right)) box.close();
 });
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { go(b.dataset.tab); scrollTo(0, 0); });
-go(location.hash.slice(1));
+addEventListener('DOMContentLoaded', () => go(location.hash.slice(1)));

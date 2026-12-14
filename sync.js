@@ -20,7 +20,7 @@ function merge(remote) {
     const mine = lib[k];
     if (!mine) lib[k] = theirs;
     else if ((theirs.updated || 0) > (mine.updated || 0)) {
-      delete mine.rating; delete mine.status; delete mine.muted; delete mine.rewatch; delete mine.favs; delete mine.spoil;
+      delete mine.rating; delete mine.status; delete mine.muted; delete mine.rewatch; delete mine.favs; delete mine.spoil; delete mine.note; delete mine.notes;
       Object.assign(mine, theirs);
     } else if ((theirs.updated || 0) === (mine.updated || 0)) {
       for (const [code, plays] of Object.entries(theirs.watched))
@@ -31,10 +31,14 @@ function merge(remote) {
       mine.rewatch ??= theirs.rewatch;
       mine.favs ??= theirs.favs;
       mine.spoil ??= theirs.spoil;
+      mine.note ??= theirs.note;
+      mine.notes ??= theirs.notes;
     }
   }
   for (const [id, theirs] of Object.entries(remote.extra?.lists || {}))
     if (!extra.lists[id] || theirs.updated > extra.lists[id].updated) extra.lists[id] = theirs;
+  for (const [id, theirs] of Object.entries(remote.extra?.mangas || {}))
+    if (!extra.mangas[id] || theirs.updated > extra.mangas[id].updated) extra.mangas[id] = theirs;
   for (const k in lib) if (extra.gone[k] >= (lib[k].updated || 0)) delete lib[k];
 }
 
@@ -43,7 +47,7 @@ async function pushPull() {
   const { data: row, error } = await db.from('intrigue').select('data').maybeSingle();
   if (error) throw error;
 
-  const snapshot = () => JSON.stringify([signatures(), extra.hidden, extra.lists, localStorage.getItem('key')]);
+  const snapshot = () => JSON.stringify([signatures(), extra.hidden, extra.lists, extra.mangas, localStorage.getItem('key')]);
   const before = snapshot();
   if (row) {
     merge(row.data);
@@ -78,6 +82,15 @@ if (db) {
     e.preventDefault();
     const { data, error } = await db.auth.signInWithPassword({ email: $('#email').value, password: $('#password').value });
     if (error) return status('Connexion refusée : ' + error.message);
+    account(data.session);
+    sync();
+  };
+  $('#signup').onclick = async () => {
+    if (!$('#login').reportValidity()) return;
+    const { data, error } = await db.auth.signUp({ email: $('#email').value, password: $('#password').value,
+      options: { emailRedirectTo: location.origin + location.pathname } });
+    if (error) return status('Inscription refusée : ' + error.message);
+    if (!data.session) return status('Regarde tes mails pour confirmer le compte, puis connecte-toi.');
     account(data.session);
     sync();
   };

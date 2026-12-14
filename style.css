@@ -229,3 +229,63 @@ dialog .ep .masque { color: var(--accent); }
 .sortie.complete { box-shadow: inset 0 0 0 2px var(--accent); }
 .entiere { display: inline-block; margin-bottom: 4px; padding: 2px 10px; border-radius: 99px; background: var(--accent); color: #111; font-size: .72rem; font-weight: 800; }
 .sortie b { display: block; }
+
+/* ---------- casting, notes, mangas, à deux, bilan ---------- */
+.card { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.card img { -webkit-user-drag: none; }
+.casting { margin: 4px 0 24px; }
+.casting h3 { margin-bottom: 10px; }
+.casting .rail { margin: 0 -20px; }
+.acteur { width: 96px; flex-shrink: 0; cursor: pointer; scroll-snap-align: start; }
+.acteur b { display: block; font-size: .85rem; line-height: 1.2; }
+.acteur small { color: var(--doux); }
+.personne { display: flex; align-items: center; gap: 16px; margin: 12px 0 18px; }
+.personne .poster { width: 96px; flex-shrink: 0; margin: 0; }
+.personne h3 { font-size: 1.5rem; line-height: 1.15; }
+dialog > h3 { margin: 20px 0 12px; }
+dialog > .grid { padding: 0; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+textarea { width: 100%; padding: 12px 16px; border: 1px solid var(--verre); border-radius: 18px; background: var(--carte); color: inherit; font: inherit; resize: vertical; }
+.note { margin-bottom: 20px; }
+.ma-note { font-style: italic; overflow-wrap: anywhere; }
+dialog .line button.notee { color: var(--accent); }
+#ask textarea { background: var(--fond); }
+dialog > label { display: block; margin: 14px 0; font-weight: 600; }
+dialog > label input, dialog > label select { display: block; width: 100%; margin-top: 6px; }
+#manga-search, #duo form { display: flex; gap: 8px; padding: 0 20px; }
+#manga-search { max-width: 640px; }
+#manga-manual { margin: 4px 12px 8px; }
+#manga-results:not(:empty) { margin-bottom: 18px; }
+#manga-results > p, #manga-empty, #duo p, .source { padding: 0 20px; color: var(--doux); }
+.source { margin-top: 24px; }
+#duo form { margin-top: 14px; }
+#duo > button:not(.lien) { display: block; margin: 8px 20px 14px; }
+#duo > .lien { margin: 14px 12px 0; }
+#duo .sortie { align-items: flex-start; }
+#duo .sortie > div { min-width: 0; }
+#duo .sortie .options { margin: 8px 0 0; }
+p.code { font-size: 2rem; font-weight: 800; letter-spacing: .12em; user-select: all; }
+#signup { justify-self: center; }
+#go-bilan { display: block; width: calc(100% - 40px); margin: 10px 20px 0; }
+.tuiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 0 20px; }
+.tuile { padding: 18px; border-radius: 20px; background: var(--carte); }
+.tuile strong { display: block; font-size: 2rem; color: var(--accent); line-height: 1.1; }
+.tuile small { color: var(--doux); }
+#bilan h3 { padding: 24px 20px 12px; }
+#bilan-body .titre h2 { padding-top: 24px; }
+#bilan ol { padding: 0 20px 0 42px; }
+#bilan li { margin-bottom: 6px; }
+#bilan-body > p { padding: 0 20px; color: var(--doux); }
+.mois { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; padding: 0 20px; text-align: center; }
+.mois span { display: flex; align-items: flex-end; height: 110px; }
+.mois i { width: 100%; min-height: 2px; border-radius: 6px 6px 0 0; background: var(--accent); }
+.mois small { color: var(--doux); }
+nav button { padding-left: 11px; padding-right: 11px; }
+nav { max-width: 500px; }
+@media (max-width: 440px) { nav { left: 8px; right: 8px; } nav button { padding-left: 8px; padding-right: 8px; font-size: .78rem; } }
+@media (min-width: 700px) { #mangas, #bilan { max-width: 900px; margin: 0 auto; } .tuiles { grid-template-columns: repeat(4, 1fr); } dialog .casting .rail { margin: 0 -32px; padding: 0 32px 6px; } #go-bilan { width: max-content; margin: 10px auto 0; padding: 12px 28px; } }
+@media (min-width: 1000px) { nav { width: max-content; } #go-bilan { margin-left: 40px; } }
+dialog > button.lien { position: static; width: auto; height: auto; margin: 8px 0 0; }
+dialog > button.rapide { position: static; height: auto; margin: 18px 0 0; padding: 12px 20px; }
+#toast button { color: #fff; }
+/* la fenêtre « ce soir » se détache du fond : on voit où cliquer pour sortir */
+@media (min-width: 700px) { section#tonight.active { margin-top: calc(env(safe-area-inset-top) + 92px); padding: 4px 0 28px; border: 1px solid var(--verre); border-radius: 28px; background: rgba(21, 23, 33, .55); } }

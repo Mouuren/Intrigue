@@ -26,6 +26,7 @@
     <button data-tab="home">Accueil</button>
     <button data-tab="explore">Explorer</button>
     <button data-tab="library">Ma liste</button>
+    <button data-tab="mangas">Mangas</button>
     <button data-tab="soon">Calendrier</button>
   </nav>
 
@@ -33,7 +34,7 @@
   <p id="offline" hidden>Hors ligne : tes changements seront synchronisés au retour du réseau.</p>
   <p id="status"></p>
 
-  <section id="home"><div id="hero"></div><button id="go-tonight" data-tab="tonight">🌙 Je regarde quoi ce soir ?</button><div id="rails"></div></section>
+  <section id="home"><div id="hero"></div><button id="go-tonight" data-tab="tonight">🌙 Je regarde quoi ce soir ?</button><button id="go-bilan" data-tab="bilan" hidden></button><div id="rails"></div></section>
 
   <section id="explore">
     <form id="search">
@@ -60,7 +61,23 @@
       <h2 class="separe">Par catégorie</h2>
       <div id="auto"></div>
     </div>
+    <div id="duo" hidden></div>
   </section>
+
+  <section id="mangas"><h2>Mangas et scans</h2>
+    <form id="manga-search">
+      <input type="search" placeholder="Titre d'un manga" maxlength="100">
+      <button class="primaire">Chercher</button>
+    </form>
+    <button id="manga-manual" class="lien">+ L'ajouter à la main</button>
+    <div id="manga-results"></div>
+    <div id="manga-filters" class="chips"></div>
+    <div id="manga-list" class="grid"></div>
+    <p id="manga-empty">Aucun manga ici.</p>
+    <p class="source"><small>Données : MangaDex et les équipes de traduction.</small></p>
+  </section>
+
+  <section id="bilan"><h2>Mon année</h2><div id="bilan-body"></div></section>
 
   <section id="soon"><h2>Calendrier</h2>
     <div class="semaine"><button id="prev" aria-label="Semaine précédente">‹</button><b id="week-label"></b><button id="next-week" aria-label="Semaine suivante">›</button></div>
@@ -85,6 +102,7 @@
       <button id="push-test" hidden>Envoyer un test</button>
       <button id="push-off" hidden>Désactiver</button>
     </div>
+    <button data-tab="bilan">📊 Mon bilan de l'année</button>
     <h3>Mes épisodes favoris</h3>
     <div id="favorites"></div>
     <h3>Synchro téléphone et PC</h3>
@@ -92,6 +110,7 @@
       <input id="email" type="email" placeholder="E-mail de ton compte Allure" required autocomplete="email">
       <input id="password" type="password" placeholder="Mot de passe" required autocomplete="current-password">
       <button class="primaire">Se connecter</button>
+      <button type="button" id="signup" class="lien">Créer un compte</button>
     </form>
     <div id="account" hidden>
       <p id="who"></p>
@@ -123,5 +142,8 @@
   <script src="app.js"></script>
   <script src="sync.js"></script>
   <script src="rappels.js"></script>
+  <script src="extras.js"></script>
+  <script src="mangas.js"></script>
+  <script src="duo.js"></script>
 </body>
 </html>
