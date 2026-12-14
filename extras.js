@@ -162,7 +162,12 @@ function yearStats(year) {
 async function renderBilan() {
   const year = recapYear(), s = yearStats(year), box = $('#bilan-body');
   $('#bilan h2').textContent = 'Mon année ' + year;
-  if (!s.episodes && !s.films) return box.replaceChildren(el('p', { className: 'vide', textContent: 'Rien de daté cette année pour le moment.' }));
+  const read = Object.values(extra.mangas).filter(m => !m.deleted).map(m => ({ m, n: Object.entries(m.log || {})
+    .filter(([date]) => date.startsWith(year + '-')).reduce((sum, [, n]) => sum + n, 0) }));
+  const chapters = read.reduce((sum, r) => sum + r.n, 0);
+  const topMangas = read.filter(r => r.n).sort((a, b) => b.n - a.n).slice(0, 5);
+  const lovedMangas = read.filter(r => r.m.rating >= 8).map(r => r.m);
+  if (!s.episodes && !s.films && !chapters) return box.replaceChildren(el('p', { className: 'vide', textContent: 'Rien de daté cette année pour le moment.' }));
 
   const names = {};
   for (const type of ['tv', 'movie'])
@@ -174,7 +179,7 @@ async function renderBilan() {
   box.replaceChildren(
     el('div', { className: 'tuiles' },
       tile(Math.round(s.minutes / 60) + ' h', 'devant l\'écran'), tile(s.episodes, 'épisodes'),
-      tile(s.films, 'films'), tile(s.best + ' j', 'meilleure série de jours')),
+      tile(s.films, 'films'), tile(s.best + ' j', 'meilleure série de jours'), tile(chapters, 'chapitres de manga')),
     el('h3', { textContent: 'Mois par mois' }),
     el('div', { className: 'mois' }, ...s.months.map((n, m) => {
       const bar = el('i');
@@ -183,6 +188,9 @@ async function renderBilan() {
     })),
     ...(s.shows.length ? [el('h3', { textContent: 'Tes séries de l\'année' }),
       el('ol', {}, ...s.shows.map(([name, n]) => el('li', { textContent: `${name} · ${n} épisode${n > 1 ? 's' : ''}` })))] : []),
+    ...(topMangas.length ? [el('h3', { textContent: 'Tes mangas de l\'année' }),
+      el('ol', {}, ...topMangas.map(({ m, n }) => el('li', { textContent: `${m.title} · ${n} chapitre${n > 1 ? 's' : ''}` })))] : []),
+    ...(lovedMangas.length ? [rail('Tes mangas préférés', lovedMangas.map(mangaCard))] : []),
     ...(genres.length ? [el('h3', { textContent: 'Tes genres' }), el('p', { textContent: genres.join(' · ') })] : []),
     ...(s.loved.length ? [rail('Tes coups de cœur', s.loved.map(i => mine(i, '★'.repeat(Math.round(i.rating / 2)))))] : []));
 }

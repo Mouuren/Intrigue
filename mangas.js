@@ -6,6 +6,17 @@ const mangas = () => Object.values(extra.mangas).filter(m => !m.deleted);
 // dernier chapitre connu : MangaUpdates ou ma saisie, le plus grand des deux
 const latest = m => Math.max(m.latest || 0, m.manual || 0);
 const toRead = m => Math.max(0, Math.floor(latest(m) - m.read));
+const STATUSES = ['En pause', 'Abandonné', 'Terminé'];
+
+// compte les chapitres lus par jour pour le bilan ; un grand saut est un rattrapage, pas une lecture
+function setRead(m, value) {
+  const diff = Math.floor(value) - Math.floor(m.read);
+  if (m.read > 0 && Math.abs(diff) <= 30) {
+    m.log ||= {};
+    m.log[today()] = Math.max(0, (m.log[today()] || 0) + diff);
+  }
+  m.read = value;
+}
 const coverUrl = m => m.cover?.startsWith('https://') ? m.cover : '';
 
 function touch(m) {
@@ -52,19 +63,19 @@ function cover(m) {
   return frame;
 }
 
-const progressText = m => !latest(m) ? `Chapitre ${m.read} · total inconnu`
-  : toRead(m) ? `${m.read} / ${latest(m)} · ${toRead(m)} à lire` : `À jour · chapitre ${m.read}`;
+const progressText = m => (m.status ? m.status + ' · ' : '') + (!latest(m) ? `Chapitre ${m.read} · total inconnu`
+  : toRead(m) ? `${m.read} / ${latest(m)} · ${toRead(m)} à lire` : `À jour · chapitre ${m.read}`);
 
 function mangaCard(m) {
   const frame = cover(m);
   const plus = button('+', () => {
-    m.read = Math.floor(m.read) + 1;
+    setRead(m, Math.floor(m.read) + 1);
     touch(m);
     renderMangas();
-    toast(`${m.title} · chapitre ${m.read} lu`, () => { m.read--; touch(m); renderMangas(); });
+    toast(`${m.title} · chapitre ${m.read} lu`, () => { setRead(m, m.read - 1); touch(m); renderMangas(); });
   }, 'plus');
   plus.ariaLabel = 'Chapitre suivant lu';
-  if (!latest(m) || toRead(m)) frame.append(plus);
+  if (m.status !== 'Abandonné' && m.status !== 'Terminé' && (!latest(m) || toRead(m))) frame.append(plus);
   if (latest(m)) {
     const bar = el('i');
     bar.style.width = Math.min(100, m.read / latest(m) * 100) + '%';
@@ -75,7 +86,8 @@ function mangaCard(m) {
 }
 
 function renderMangas() {
-  const views = { 'À lire': m => !latest(m) || toRead(m), 'À jour': m => latest(m) && !toRead(m), 'Tous': () => true };
+  const views = { 'À lire': m => !m.status && (!latest(m) || toRead(m)), 'À jour': m => !m.status && latest(m) && !toRead(m),
+    'En pause': m => m.status === 'En pause', 'Abandonnés': m => m.status === 'Abandonné', 'Terminés': m => m.status === 'Terminé', 'Tous': () => true };
   chips($('#manga-filters'), Object.keys(views), mangaFilter, n => { mangaFilter = n; renderMangas(); });
   const found = mangas().filter(views[mangaFilter]).sort((a, b) => a.title.localeCompare(b.title));
   $('#manga-list').replaceChildren(...found.map(mangaCard));
@@ -92,11 +104,6 @@ async function refreshMangas() {
     if (c) Object.assign(m, { latest: c.number, date: c.date, group: c.group, finished: c.finished });
     m.checked = Date.now();
   }
-  touchAll(old);
-}
-
-function touchAll(list) {
-  for (const m of list) m.updated = Date.now();
   save();
 }
 
@@ -143,6 +150,12 @@ async function searchMangas(query) {
   }
 }
 
+function mangaNote(m) {
+  const field = el('textarea', { placeholder: 'Ma note perso', value: m.note || '', rows: 2, maxLength: 1000,
+    oninput: () => { m.note = field.value; m.updated = Date.now(); saveSoon(); } });
+  return el('div', { className: 'note' }, field);
+}
+
 function openManga(id) {
   const m = extra.mangas[id], box = $('#detail');
   const number = (label, value, set) => {
@@ -159,7 +172,14 @@ function openManga(id) {
     button('✕', () => box.close(), 'fermer'),
     el('div', { className: 'personne' }, cover(m), el('h3', { textContent: m.title })),
     el('p', { className: 'reste', textContent: progressText(m) }),
-    number('Dernier chapitre lu', m.read, v => m.read = v),
+    stars(m.rating, value => { m.rating = value; touch(m); openManga(id); }),
+    el('div', { className: 'options' }, ...STATUSES.map(s => button(s, () => {
+      m.status = m.status === s ? '' : s;
+      touch(m);
+      openManga(id);
+    }, m.status === s ? 'option actif' : 'option'))),
+    mangaNote(m),
+    number('Dernier chapitre lu', m.read, v => setRead(m, v)),
     number(m.latest ? `Dernier chapitre sorti (MangaUpdates : ${m.latest})` : 'Dernier chapitre sorti', latest(m), v => { m.manual = v; if (v < m.latest) m.latest = v; }),
     el('label', {}, 'Jour de sortie (pour le calendrier)', select),
     ...(m.group ? [el('p', { textContent: 'Dernière sortie par ' + m.group })] : []),
@@ -175,10 +195,10 @@ function openManga(id) {
 // pour le calendrier : chapitres sortis (MangaUpdates) et attendus (jour de sortie choisi)
 function mangaWeek(days) {
   const out = [];
-  for (const m of mangas()) {
+  for (const m of mangas().filter(m => m.status !== 'Abandonné' && m.status !== 'En pause')) {
     const real = m.date && days.includes(m.date);
     if (real) out.push({ manga: m, date: m.date, label: `Chapitre ${m.latest} sorti` });
-    if (m.weekday === null || m.weekday === undefined || m.finished) continue;
+    if (m.weekday === null || m.weekday === undefined || m.finished || m.status) continue;
     const date = days[m.weekday];
     if (date >= today() && !(real && m.date === date)) out.push({ manga: m, date, label: 'Chapitre attendu' });
   }

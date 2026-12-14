@@ -291,3 +291,12 @@ dialog > button.rapide { position: static; height: auto; margin: 18px 0 0; paddi
 @media (min-width: 700px) { section#tonight.active { margin-top: calc(env(safe-area-inset-top) + 92px); padding: 4px 0 28px; border: 1px solid var(--verre); border-radius: 28px; background: rgba(21, 23, 33, .55); } }
 .source a { color: inherit; }
 #manga-more { display: block; margin: 24px auto 0; } #manga-grid > p { padding: 0; color: var(--doux); }
+
+/* ---------- recherche dans Ma liste ---------- */
+.outils { display: flex; gap: 8px; padding: 0 20px; }
+.outils input { flex: 1; }
+.outils select { flex-shrink: 0; max-width: 45%; }
+#lib-count { padding: 8px 22px 12px; color: var(--doux); font-size: .85rem; }
+@media (min-width: 700px) { .outils { max-width: 640px; } }
+.tuiles .tuile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+@media (min-width: 700px) { .tuiles { grid-template-columns: repeat(5, 1fr); } .tuiles .tuile:last-child:nth-child(odd) { grid-column: auto; } }

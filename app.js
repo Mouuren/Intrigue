@@ -281,9 +281,16 @@ async function mark(i, code) {
     && await ask('Tu comptes revoir la série depuis le début ?', 'Oui, je la revois', 'Non, juste cet épisode');
   const now = Date.now();
   if (again) { i.rewatch = now; delete i.status; }
+  // on saute des épisodes : les cocher aussi ? (sans date, on ne sait pas quand ils ont été vus)
+  const missed = code === 'film' || again ? [] : await missedBefore(i, code);
+  const catchAll = missed.length > 0 && await ask(
+    missed.length > 1 ? `Marquer aussi les ${missed.length} épisodes précédents ?` : 'Marquer aussi l\'épisode précédent ?',
+    'Oui, tout jusqu\'ici', 'Non, seulement celui-ci');
+  if (catchAll) for (const c of missed) watch(i, c, i.rewatch ? now : 0);
   watch(i, code, now);
   save();
-  toast(again ? `${i.title} est de retour dans « À voir »` : `${i.title} · ${code === 'film' ? 'vu' : 'S' + code.replace('x', ' E') + ' vu'}`, () => {
+  const label = code === 'film' ? 'vu' : 'S' + code.replace('x', ' E') + ' vu';
+  toast(again ? `${i.title} est de retour dans « À voir »` : `${i.title} · ${label}${catchAll ? ` (et ${missed.length} avant)` : ''}`, () => {
     const [watched, rewatch, status, last] = JSON.parse(before);
     Object.assign(i, { watched, rewatch: rewatch ?? undefined, status: status ?? undefined, last: last ?? undefined });
     save();
@@ -370,6 +377,7 @@ async function renderHome() {
     button('Chercher une série', () => go('explore'), 'primaire')));
   $('#rails').replaceChildren(...rows.filter(([, cards]) => cards.length).map(([title, cards]) => rail(title, cards)));
   keepOffline(current);
+  discoveryRows().catch(() => {});
 }
 
 // ---------- explorer ----------
@@ -538,8 +546,9 @@ function renderLibrary() {
 
   if (shelf === 'Mes titres') {
     chips($('#filters'), Object.keys(FILTERS), filter, n => { filter = n; renderLibrary(); });
-    $('#library-items').replaceChildren(...Object.values(lib).filter(FILTERS[filter])
-      .sort((a, b) => a.title.localeCompare(b.title)).map(i => mine(i)));
+    const found = libShown();
+    $('#library-items').replaceChildren(...found.map(i => mine(i)));
+    $('#lib-count').textContent = `${found.length} titre${found.length > 1 ? 's' : ''}`;
     return;
   }
   chips($('#shown'), ['Pas vus et en cours', 'Déjà vus', 'Tout'], shown, n => { shown = n; renderLibrary(); });

@@ -38,7 +38,15 @@ function merge(remote) {
   for (const [id, theirs] of Object.entries(remote.extra?.lists || {}))
     if (!extra.lists[id] || theirs.updated > extra.lists[id].updated) extra.lists[id] = theirs;
   for (const [id, theirs] of Object.entries(remote.extra?.mangas || {}))
-    if (!extra.mangas[id] || theirs.updated > extra.mangas[id].updated) extra.mangas[id] = theirs;
+  {
+    const mine = extra.mangas[id];
+    if (!mine) { extra.mangas[id] = theirs; continue; }
+    // mes choix : le plus récent ; les infos de MangaUpdates : la vérification la plus récente
+    const [kept, other] = theirs.updated > mine.updated ? [{ ...theirs }, mine] : [mine, theirs];
+    if ((other.checked || 0) > (kept.checked || 0))
+      for (const k of ['latest', 'date', 'group', 'finished', 'checked']) if (other[k] !== undefined) kept[k] = other[k];
+    extra.mangas[id] = kept;
+  }
   for (const k in lib) if (extra.gone[k] >= (lib[k].updated || 0)) delete lib[k];
 }
 

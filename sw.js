@@ -1,7 +1,7 @@
 // Hors ligne : réseau d'abord (code et données à jour), cache en secours ; affiches : cache d'abord.
 // Supabase n'est jamais mis en cache.
-const APP = 'intrigue-app-v11', IMAGES = 'intrigue-images';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'sync.js', 'rappels.js', 'extras.js', 'mangas.js', 'duo.js', 'manifest.json', 'icon.png',
+const APP = 'intrigue-app-v12', IMAGES = 'intrigue-images';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'sync.js', 'rappels.js', 'decouverte.js', 'extras.js', 'mangas.js', 'duo.js', 'manifest.json', 'icon.png',
   'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js'];
 
