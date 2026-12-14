@@ -1,0 +1,144 @@
+/* Système de design commun, version 1.0
+   tokens.css : toutes les valeurs de base (couleurs, typo, espacements, rayons, ombres, durées).
+   Ne pas modifier dans une appli : chaque appli redéfinit ce qu'elle veut dans son theme.css. */
+
+@layer ds.tokens, ds.base, ds.composants;
+
+@layer ds.tokens {
+  :root {
+    /* ---- Identité de l'appli (redéfinie dans theme.css) ---- */
+    --accent: #2f6bff;               /* dominante : actions, éléments actifs */
+    --accent-texte: #ffffff;         /* texte posé sur l'accent */
+    --second: var(--accent);         /* couleur secondaire facultative (ex. progression) */
+    --second-texte: #ffffff;
+    --teinte: var(--accent);         /* couleur qui teinte légèrement les fonds */
+    --teinte-force: 0%;              /* 0 % = gris neutres, 3 à 6 % = fonds teintés */
+    --police-texte: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --police-titre: var(--police-texte);
+    --graisse-titre: 700;
+    --rayon: 16px;                   /* cartes, fenêtres */
+    --rayon-champ: 12px;             /* champs de saisie */
+    --rayon-bouton: 999px;           /* boutons (999px = pilule) */
+    --btn-fond: var(--accent);       /* bouton principal (Intrigue : blanc en sombre) */
+    --btn-texte: var(--accent-texte);
+    --btn-survol: var(--accent-fort);
+    --onglet-actif-fond: var(--accent-doux);
+    --onglet-actif-texte: var(--accent);
+
+    /* ---- Finition des composants (réglable par appli pour garder son ambiance) ---- */
+    --btn-relief: none;                  /* ombre / reflet du bouton principal */
+    --btn2-fond: var(--carte-2);         /* bouton secondaire (peut être un dégradé) */
+    --btn2-texte: var(--texte);
+    --btn2-relief: none;
+    --carte-contour: var(--bord);        /* transparent = cartes sans bordure */
+    --carte-ombre: var(--ombre-1);
+    --tag-fond: var(--carte-2);
+    --tag-contour: transparent;
+    --tag-actif-fond: var(--accent-doux);
+    --tag-actif-texte: var(--accent-fort);
+    --toast-fond: #1c1f28;
+    --toast-texte: #f2f4f8;
+    --fenetre-fond: var(--carte);
+    --rayon-fenetre: calc(var(--rayon) + 8px);
+    --rayon-onglets: 24px;
+
+    /* ---- Neutres, thème clair ---- */
+    --fond-base: #f4f5f7;
+    --carte-base: #ffffff;
+    --carte-2-base: #eceef2;
+    --fond: color-mix(in oklab, var(--fond-base), var(--teinte) var(--teinte-force));
+    --carte: color-mix(in oklab, var(--carte-base), var(--teinte) calc(var(--teinte-force) / 2));
+    --carte-2: color-mix(in oklab, var(--carte-2-base), var(--teinte) var(--teinte-force));
+    --texte: #14161b;
+    --doux: #5b6270;                 /* texte secondaire */
+    --bord: #dfe2e8;
+    --voile: rgba(10, 12, 18, .45);  /* fond derrière une fenêtre */
+    --verre: rgba(255, 255, 255, .82);  /* barres flottantes */
+
+    /* ---- Statuts ---- */
+    --ok: #1b7f3b;
+    --alerte: #9a6400;
+    --ko: #c0392b;
+    --info: #2563c9;
+
+    /* ---- Variantes calculées ---- */
+    --accent-fort: color-mix(in oklab, var(--accent), #000 14%);
+    --accent-doux: color-mix(in srgb, var(--accent) 12%, transparent);
+    --second-doux: color-mix(in srgb, var(--second) 12%, transparent);
+    --ok-doux: color-mix(in srgb, var(--ok) 12%, transparent);
+    --alerte-doux: color-mix(in srgb, var(--alerte) 14%, transparent);
+    --ko-doux: color-mix(in srgb, var(--ko) 12%, transparent);
+    --info-doux: color-mix(in srgb, var(--info) 12%, transparent);
+
+    /* ---- Typo : 7 tailles ---- */
+    --t-legende: .78rem;   /* 12,5 px */
+    --t-petit: .875rem;    /* 14 px */
+    --t-texte: 1rem;       /* 16 px, jamais moins dans un champ */
+    --t-grand: 1.2rem;     /* 19 px */
+    --t-titre-3: clamp(1.3rem, 1.1rem + .8vw, 1.5rem);
+    --t-titre-2: clamp(1.6rem, 1.3rem + 1.2vw, 2rem);
+    --t-titre-1: clamp(2.1rem, 1.6rem + 2.4vw, 3rem);  /* gros titre, gros chiffre */
+    --interligne: 1.5;
+    --interligne-titre: 1.08;
+
+    /* ---- Espacements (grille de 4 px) ---- */
+    --e-1: 4px; --e-2: 8px; --e-3: 12px; --e-4: 16px;
+    --e-5: 24px; --e-6: 32px; --e-7: 48px; --e-8: 64px;
+    --cible: 44px;               /* taille minimale d'une zone tactile */
+    --largeur-texte: 68ch;       /* largeur maxi d'un texte long */
+    --largeur-page: 1200px;
+
+    /* ---- Ombres (remplacées par des contours en sombre) ---- */
+    --ombre-1: 0 1px 2px rgba(16, 20, 30, .06), 0 1px 3px rgba(16, 20, 30, .06);
+    --ombre-2: 0 8px 24px rgba(16, 20, 30, .12);
+    --contour-ombre: transparent;
+
+    /* ---- Animations ---- */
+    --duree-courte: .12s;
+    --duree: .2s;
+    --duree-longue: .35s;
+    --courbe: cubic-bezier(.2, .8, .2, 1);
+
+    /* ---- Plans ---- */
+    --z-nav: 20; --z-fenetre: 40; --z-toast: 50;
+
+    /* ---- Marges sûres de l'iPhone ---- */
+    --sur-haut: env(safe-area-inset-top, 0px);
+    --sur-bas: env(safe-area-inset-bottom, 0px);
+    --sur-gauche: env(safe-area-inset-left, 0px);
+    --sur-droite: env(safe-area-inset-right, 0px);
+
+    color-scheme: light;
+  }
+
+  /* ---- Thème sombre : réglage du téléphone, sauf si on a forcé le clair ---- */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="clair"]) {
+      --fond-base: #0b0d12; --carte-base: #151821; --carte-2-base: #1d212d;
+      --texte: #f2f4f8; --doux: #9aa1b0; --bord: #272c3a;
+      --voile: rgba(0, 0, 0, .6); --verre: rgba(24, 27, 37, .82);
+      --ok: #4ade80; --alerte: #fbbf24; --ko: #f87171; --info: #7aa7ff;
+      --accent-fort: color-mix(in oklab, var(--accent), #fff 14%);
+      --accent-doux: color-mix(in srgb, var(--accent) 18%, transparent);
+      --second-doux: color-mix(in srgb, var(--second) 18%, transparent);
+      --ombre-1: none; --ombre-2: 0 12px 32px rgba(0, 0, 0, .5); --contour-ombre: var(--bord);
+      color-scheme: dark;
+    }
+  }
+  /* ---- Thème sombre choisi à la main ---- */
+  :root[data-theme="sombre"] {
+    --fond-base: #0b0d12; --carte-base: #151821; --carte-2-base: #1d212d;
+    --texte: #f2f4f8; --doux: #9aa1b0; --bord: #272c3a;
+    --voile: rgba(0, 0, 0, .6); --verre: rgba(24, 27, 37, .82);
+    --ok: #4ade80; --alerte: #fbbf24; --ko: #f87171; --info: #7aa7ff;
+    --accent-fort: color-mix(in oklab, var(--accent), #fff 14%);
+    --accent-doux: color-mix(in srgb, var(--accent) 18%, transparent);
+    --second-doux: color-mix(in srgb, var(--second) 18%, transparent);
+    --ombre-1: none; --ombre-2: 0 12px 32px rgba(0, 0, 0, .5); --contour-ombre: var(--bord);
+    color-scheme: dark;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root { --duree-courte: 0s; --duree: 0s; --duree-longue: 0s; }
+  }
+}

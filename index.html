@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-app="intrigue" data-theme-defaut="sombre">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -9,7 +9,11 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon.png">
   <link rel="apple-touch-icon" href="icon.png">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap">
+  <script src="ds/1.0/ds.js"></script>
+  <link rel="stylesheet" href="ds/1.0/tokens.css">
+  <link rel="stylesheet" href="ds/1.0/base.css">
+  <link rel="stylesheet" href="ds/1.0/composants.css">
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -17,8 +21,8 @@
     <h1>Intrigue</h1>
     <div>
       <button id="streak" type="button" title="Mes jours de visionnage"></button>
-      <button data-tab="explore" aria-label="Chercher"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
-      <button data-tab="settings" aria-label="Réglages"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+      <button data-tab="explore" aria-label="Chercher"><svg aria-hidden="true"><use href="ds/1.0/icones.svg#search"/></svg></button>
+      <button data-tab="settings" aria-label="Réglages"><svg aria-hidden="true"><use href="ds/1.0/icones.svg#sliders-horizontal"/></svg></button>
       <button id="menu" data-tab="home" aria-label="Accueil"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
     </div>
   </header>
@@ -107,6 +111,12 @@
   <section id="all"><div class="titre"><button id="back">‹ Retour</button><h2></h2></div><div class="grid"></div></section>
 
   <section id="settings"><h2>Réglages</h2>
+    <h3>Apparence</h3>
+    <div id="apparence" class="chips" role="radiogroup" aria-label="Thème">
+      <button type="button" data-choix="sombre" role="radio">Sombre</button>
+      <button type="button" data-choix="clair" role="radio">Clair</button>
+      <button type="button" data-choix="auto" role="radio">Automatique</button>
+    </div>
     <h3>Rappels</h3>
     <div id="push">
       <p id="push-state"></p>
@@ -154,6 +164,7 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="apparence.js"></script>
   <script src="app.js"></script>
   <script src="sync.js"></script>
   <script src="rappels.js"></script>

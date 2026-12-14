@@ -1,0 +1,84 @@
+/* Intrigue : DA « Immersif »
+   theme.css : uniquement des variables, chargé APRÈS le socle ds/1.0.
+   Sombre par défaut (data-theme-defaut="sombre" sur <html>), mode clair disponible.
+   Signature : effet verre flouté, bouton principal blanc (noir en clair), accent pêche, Outfit. */
+
+@font-face { font-family: "Outfit"; src: url("polices/outfit.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+:root {
+  /* Identité */
+  --accent: #e9753f;            /* pêche, un peu plus soutenu en clair pour rester lisible */
+  --accent-texte: #111111;
+  --police-texte: "Outfit", system-ui, sans-serif;
+  --police-titre: "Outfit", system-ui, sans-serif;
+  --graisse-titre: 800;
+  --rayon: 18px;
+  --rayon-champ: 18px;
+  --rayon-bouton: 99px;
+  --interligne: 1.4;
+  --interligne-titre: 1.05;
+
+  /* Neutres (clair) */
+  --fond-base: #f6f5f8;
+  --carte-base: #ffffff;
+  --carte-2-base: #ecebf1;
+  --texte: #111318;
+  --doux: #5d5f70;
+  --bord: #e3e2ea;
+  --verre: rgba(255, 255, 255, .78);
+
+  /* Signature : bouton principal et onglet actif noirs en clair */
+  --btn-fond: #111318;
+  --btn-texte: #ffffff;
+  --btn-survol: #2a2d36;
+  --onglet-actif-fond: #111318;
+  --onglet-actif-texte: #ffffff;
+
+  /* Ambiance « Immersif » : boutons en relief, cartes sans bordure, puces à contour */
+  --btn-relief: inset 0 -2px 0 rgba(0, 0, 0, .25), 0 2px 8px rgba(0, 0, 0, .18);
+  --btn2-fond: linear-gradient(#ffffff, #ecebf1);
+  --btn2-texte: #111318;
+  --btn2-relief: inset 0 1px 0 #fff, 0 1px 0 rgba(0, 0, 0, .06), 0 2px 8px rgba(0, 0, 0, .1);
+  --carte-contour: transparent;
+  --carte-ombre: 0 2px 10px rgba(17, 19, 24, .06);
+  --tag-fond: transparent;
+  --tag-contour: rgba(17, 19, 24, .15);
+  --tag-actif-fond: #111318;
+  --tag-actif-texte: #ffffff;
+  --toast-fond: #111318;
+  --toast-texte: #ffffff;
+  --rayon-fenetre: 28px;
+  --rayon-onglets: 99px;
+}
+
+:root[data-theme="sombre"] {
+  --accent: #ff9e6d;
+  --fond-base: #07080d;
+  --carte-base: #151721;
+  --carte-2-base: #252736;
+  --texte: #ffffff;
+  --doux: #a2a4b5;
+  --bord: rgba(255, 255, 255, .13);
+  --verre: rgba(28, 30, 41, .85);
+
+  /* Signature : bouton principal et onglet actif blancs en sombre */
+  --btn-fond: #ffffff;
+  --btn-texte: #111111;
+  --btn-survol: #dcdde6;
+  --onglet-actif-fond: #ffffff;
+  --onglet-actif-texte: #111111;
+
+  --btn-fond: linear-gradient(#ffffff, #dcdde6);
+  --btn-survol: linear-gradient(#ffffff, #ffffff);
+  --btn-relief: inset 0 -2px 0 rgba(0, 0, 0, .14), 0 2px 8px rgba(0, 0, 0, .4);
+  --btn2-fond: linear-gradient(#34374a, #252736);
+  --btn2-texte: #ffffff;
+  --btn2-relief: inset 0 1px 0 rgba(255, 255, 255, .18), 0 2px 8px rgba(0, 0, 0, .4);
+  --carte-ombre: none;
+  --tag-contour: rgba(255, 255, 255, .13);
+  --tag-actif-fond: #ffffff;
+  --tag-actif-texte: #111111;
+  --toast-fond: #ffffff;
+  --toast-texte: #111111;
+  --fenetre-fond: var(--fond);
+}

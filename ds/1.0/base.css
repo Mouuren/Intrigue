@@ -1,0 +1,96 @@
+/* Système de design commun, version 1.0
+   base.css : police commune, remise à zéro, typo, focus, mise en page (onglets en bas / barre latérale). */
+
+@layer ds.base {
+  @font-face {
+    font-family: "Inter";
+    src: url("polices/inter.woff2") format("woff2");
+    font-weight: 100 900; font-style: normal; font-display: swap;
+  }
+  @font-face {
+    font-family: "Inter";
+    src: url("polices/inter-italique.woff2") format("woff2");
+    font-weight: 100 900; font-style: italic; font-display: swap;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  * { margin: 0; min-width: 0; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: var(--police-texte);
+    font-size: var(--t-texte);
+    line-height: var(--interligne);
+    background: var(--fond);
+    color: var(--texte);
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh; min-height: 100dvh;
+    overflow-x: clip;
+  }
+  img, svg, video, canvas { display: block; max-width: 100%; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  [hidden] { display: none !important; }
+
+  h1, h2, h3, h4 { font-family: var(--police-titre); font-weight: var(--graisse-titre); line-height: var(--interligne-titre); text-wrap: balance; }
+  h1 { font-size: var(--t-titre-1); }
+  h2 { font-size: var(--t-titre-2); }
+  h3 { font-size: var(--t-titre-3); }
+  h4 { font-size: var(--t-grand); }
+  small { font-size: var(--t-legende); }
+  .legende { font-size: var(--t-legende); color: var(--doux); }
+  .doux { color: var(--doux); }
+  .chiffres, time { font-variant-numeric: tabular-nums; }
+
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  ::selection { background: var(--accent-doux); }
+
+  .icone { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .icone.petite { width: 18px; height: 18px; }
+  .icone.grande { width: 32px; height: 32px; }
+
+  .visuellement-cache { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ---- Mise en page de l'appli ----
+     <body class="app"> <nav class="onglets">…</nav> <main class="page">…</main> </body>
+     Téléphone : onglets en bas. PC (≥ 900 px) : barre latérale à gauche. */
+  .page {
+    width: 100%;
+    max-width: var(--largeur-page);
+    margin: 0 auto;
+    padding: calc(var(--sur-haut) + var(--e-5)) calc(var(--sur-droite) + var(--e-4)) calc(var(--sur-bas) + 96px) calc(var(--sur-gauche) + var(--e-4));
+    display: flex; flex-direction: column; gap: var(--e-4);
+  }
+  .page > section { display: flex; flex-direction: column; gap: var(--e-4); animation: ds-entree var(--duree-longue) var(--courbe); }
+  .texte-long { max-width: var(--largeur-texte); }
+  .grille { display: grid; gap: var(--e-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+
+  /* Grand titre de page qui se réduit au défilement (classe .reduit posée par ds.js) */
+  .titre-page {
+    position: sticky; top: 0; z-index: calc(var(--z-nav) - 1);
+    margin: calc(-1 * (var(--sur-haut) + var(--e-5))) calc(-1 * var(--e-4)) 0;
+    padding: calc(var(--sur-haut) + var(--e-3)) var(--e-4) var(--e-3);
+    display: flex; align-items: center; justify-content: space-between; gap: var(--e-3);
+    background: transparent; transition: background var(--duree), box-shadow var(--duree);
+  }
+  .titre-page h1 { transition: font-size var(--duree) var(--courbe); }
+  .titre-page.reduit { background: var(--verre); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 1px 0 var(--bord); }
+  .titre-page.reduit h1 { font-size: var(--t-grand); }
+
+  @media (min-width: 600px) {
+    .page { padding-left: calc(var(--sur-gauche) + var(--e-5)); padding-right: calc(var(--sur-droite) + var(--e-5)); }
+    .titre-page { margin-left: calc(-1 * var(--e-5)); margin-right: calc(-1 * var(--e-5)); padding-left: var(--e-5); padding-right: var(--e-5); }
+  }
+  @media (min-width: 900px) {
+    body.app { padding-left: 240px; }
+    body.app > .page { padding-bottom: var(--e-7); padding-left: var(--e-6); padding-right: var(--e-6); }
+    body.app > .page .titre-page { margin-left: calc(-1 * var(--e-6)); margin-right: calc(-1 * var(--e-6)); padding-left: var(--e-6); padding-right: var(--e-6); }
+  }
+
+  @keyframes ds-entree { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes ds-reflet { to { background-position: -200% 0; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+  }
+}

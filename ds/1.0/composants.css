@@ -1,0 +1,276 @@
+/* Système de design commun, version 1.0
+   composants.css : onglets, boutons, champs, cartes, listes, tags, segments, interrupteurs,
+   fenêtres, toasts, progression, tuiles, écran vide, squelette. */
+
+@layer ds.composants {
+
+  /* ================= Onglets (bas sur téléphone, barre latérale sur PC) =================
+     <nav class="onglets"><a class="logo-app">…</a><a href="#" aria-current="page"><svg class="icone">…</svg><span>Accueil</span></a>…</nav>
+     5 onglets maximum sur téléphone ; le 5e peut être « Plus ». */
+  .onglets {
+    position: fixed; z-index: var(--z-nav);
+    left: calc(var(--sur-gauche) + var(--e-3)); right: calc(var(--sur-droite) + var(--e-3));
+    bottom: calc(var(--sur-bas) + var(--e-3));
+    max-width: 480px; margin: 0 auto;
+    display: flex; justify-content: space-around; gap: var(--e-1);
+    padding: 6px;
+    background: var(--verre);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+    border: 1px solid var(--bord);
+    border-radius: var(--rayon-onglets);
+    box-shadow: var(--ombre-2);
+  }
+  .onglets .logo-app { display: none; }
+  .onglets a, .onglets button {
+    flex: 1; min-height: 52px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    padding: 6px 4px; border: 0; border-radius: calc(var(--rayon-onglets) - 6px); background: none;
+    color: var(--doux); text-decoration: none;
+    font-size: 11px; font-weight: 600; line-height: 1.1; white-space: nowrap;
+    transition: color var(--duree), background var(--duree);
+  }
+  .onglets [aria-current="page"], .onglets .actif { color: var(--onglet-actif-texte); background: var(--onglet-actif-fond); }
+  .onglets a:active, .onglets button:active { transform: scale(.95); }
+  /* Variante sans icônes, libellés seuls (style Intrigue) : <nav class="onglets texte"> */
+  .onglets.texte { padding: 7px; }
+  .onglets.texte a, .onglets.texte button { flex: 0 1 auto; min-height: 44px; padding: 10px 14px; font-size: var(--t-petit); }
+  .onglets.texte .icone { display: none; }
+
+  @media (min-width: 900px) {
+    .onglets {
+      position: fixed; top: 0; left: 0; right: auto; bottom: 0;
+      width: 240px; max-width: none; margin: 0; overflow-y: auto;
+      flex-direction: column; justify-content: flex-start; gap: var(--e-1);
+      padding: var(--e-5) var(--e-3);
+      background: var(--carte); -webkit-backdrop-filter: none; backdrop-filter: none;
+      border: 0; border-right: 1px solid var(--bord); border-radius: 0; box-shadow: none;
+    }
+    .onglets .logo-app { flex: none; display: flex; align-items: center; gap: var(--e-2); padding: 0 var(--e-3) var(--e-5); font-family: var(--police-titre); font-weight: var(--graisse-titre); font-size: var(--t-grand); color: var(--texte); text-decoration: none; }
+    .onglets a:not(.logo-app), .onglets button {
+      flex: none; flex-direction: row; justify-content: flex-start; gap: var(--e-3);
+      min-height: var(--cible); padding: 0 var(--e-3); border-radius: var(--rayon-champ);
+      font-size: var(--t-texte); font-weight: 500;
+    }
+    .onglets a:not(.logo-app):hover, .onglets button:hover { background: var(--carte-2); color: var(--texte); }
+    .onglets [aria-current="page"]:hover { background: var(--onglet-actif-fond); color: var(--onglet-actif-texte); }
+    .onglets .bas { margin-top: auto; }
+  }
+
+  /* ================= Boutons =================
+     .btn (principal) | .btn.secondaire | .btn.discret | .btn.danger | .btn.icone-seule | .btn.bloc */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--e-2);
+    min-height: var(--cible); padding: 10px var(--e-5);
+    border: 1px solid transparent; border-radius: var(--rayon-bouton);
+    background: var(--btn-fond); color: var(--btn-texte);
+    font-weight: 600; font-size: var(--t-texte); line-height: 1.2; text-align: center; text-decoration: none;
+    cursor: pointer; user-select: none;
+    box-shadow: var(--btn-relief);
+    transition: background var(--duree), transform var(--duree-courte), opacity var(--duree);
+  }
+  .btn:hover { background: var(--btn-survol); }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled, .btn[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+  .btn.secondaire { background: var(--btn2-fond); color: var(--btn2-texte); box-shadow: var(--btn2-relief); }
+  .btn.secondaire:hover { filter: brightness(1.06); }
+  .btn.discret { background: transparent; color: var(--accent-fort); padding: 0 var(--e-3); box-shadow: none; }
+  .btn.discret:hover { background: var(--accent-doux); }
+  .btn.danger { background: var(--ko-doux); color: var(--ko); box-shadow: none; }
+  .btn.danger:hover { background: var(--ko); color: #fff; }
+  .btn.icone-seule { width: var(--cible); padding: 0; }
+  .btn.bloc { width: 100%; }
+  .btn.grand { min-height: 56px; font-size: var(--t-grand); }
+  .groupe-btn { display: flex; flex-wrap: wrap; gap: var(--e-2); }
+
+  /* ================= Champs =================
+     <label class="champ"><span>Nom</span><input …><small>Aide</small></label> */
+  .champ { display: flex; flex-direction: column; gap: 6px; }
+  .champ > span { font-size: var(--t-petit); font-weight: 600; color: var(--doux); }
+  .champ small { color: var(--doux); }
+  .champ.erreur small { color: var(--ko); }
+  input:is([type=text], [type=email], [type=password], [type=number], [type=search], [type=date], [type=time], [type=url], [type=tel]),
+  select, textarea {
+    width: 100%; min-height: var(--cible);
+    padding: 11px 14px;
+    font-size: 16px; /* 16 px : évite le zoom automatique d'iOS */
+    background: var(--carte); color: var(--texte);
+    border: 1px solid var(--bord); border-radius: var(--rayon-champ);
+    outline: none; appearance: none; -webkit-appearance: none;
+    transition: border-color var(--duree), box-shadow var(--duree);
+  }
+  textarea { min-height: 120px; resize: vertical; line-height: var(--interligne); }
+  select { padding-right: 40px; background-image: linear-gradient(45deg, transparent 50%, var(--doux) 50%), linear-gradient(135deg, var(--doux) 50%, transparent 50%); background-position: calc(100% - 20px) 50%, calc(100% - 15px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-doux); }
+  .champ.erreur :is(input, select, textarea) { border-color: var(--ko); }
+  ::placeholder { color: var(--doux); opacity: .7; }
+
+  /* Case à cocher et bouton radio */
+  input[type=checkbox], input[type=radio] { width: 22px; height: 22px; flex: none; accent-color: var(--accent); margin: 0; }
+  .choix { display: flex; align-items: center; gap: var(--e-3); min-height: var(--cible); cursor: pointer; }
+
+  /* Interrupteur : <label class="choix"><span>Notifications</span><input type="checkbox" class="interrupteur"></label> */
+  input.interrupteur {
+    appearance: none; -webkit-appearance: none;
+    width: 50px; height: 30px; margin-left: auto; position: relative;
+    border-radius: 999px; background: var(--carte-2); border: 1px solid var(--bord);
+    cursor: pointer; transition: background var(--duree);
+  }
+  input.interrupteur::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px;
+    border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3);
+    transition: transform var(--duree) var(--courbe);
+  }
+  input.interrupteur:checked { background: var(--accent); border-color: var(--accent); }
+  input.interrupteur:checked::after { transform: translateX(20px); }
+
+  /* Segments : <div class="segments" role="tablist"><button aria-pressed="true">Semaine</button>…</div> */
+  .segments { display: inline-flex; padding: 3px; gap: 2px; border-radius: calc(var(--rayon-champ) + 3px); background: var(--carte-2); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .segments button { flex: 1; min-height: 38px; padding: 0 var(--e-4); border: 0; border-radius: var(--rayon-champ); background: none; color: var(--doux); font-weight: 600; font-size: var(--t-petit); white-space: nowrap; transition: background var(--duree), color var(--duree); }
+  .segments [aria-pressed="true"], .segments [aria-selected="true"] { background: var(--carte); color: var(--texte); box-shadow: var(--ombre-1); }
+
+  /* ================= Cartes ================= */
+  .carte {
+    background: var(--carte); color: var(--texte);
+    border: 1px solid var(--carte-contour); border-radius: var(--rayon);
+    padding: var(--e-4);
+    box-shadow: var(--carte-ombre);
+    display: flex; flex-direction: column; gap: var(--e-3);
+  }
+  .carte.cliquable { cursor: pointer; transition: transform var(--duree-courte), border-color var(--duree); }
+  .carte.cliquable:hover { border-color: color-mix(in oklab, var(--bord), var(--accent) 40%); }
+  .carte.cliquable:active { transform: scale(.985); }
+  .carte.mise-en-avant { background: var(--accent); color: var(--accent-texte); border-color: transparent; }
+  .carte > header { display: flex; align-items: center; justify-content: space-between; gap: var(--e-3); }
+
+  /* ================= Listes =================
+     <ul class="liste"><li><svg class="icone">…</svg><div><strong>Titre</strong><small>Détail</small></div><span class="fin">…</span></li></ul> */
+  .liste { list-style: none; padding: 0; background: var(--carte); border: 1px solid var(--carte-contour); border-radius: var(--rayon); overflow: hidden; }
+  .liste > li { display: flex; align-items: center; gap: var(--e-3); min-height: 56px; padding: var(--e-3) var(--e-4); }
+  .liste > li + li { border-top: 1px solid var(--bord); }
+  .liste > li > div { flex: 1; display: flex; flex-direction: column; }
+  .liste > li small { color: var(--doux); font-size: var(--t-petit); }
+  .liste > li .fin { margin-left: auto; color: var(--doux); font-variant-numeric: tabular-nums; }
+  .liste > li.cliquable, .liste > li > a { cursor: pointer; }
+  .liste > li.cliquable:hover { background: var(--carte-2); }
+  .liste > li > a { display: flex; align-items: center; gap: var(--e-3); flex: 1; color: inherit; text-decoration: none; }
+
+  /* ================= Tags ================= */
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; background: var(--tag-fond); color: var(--texte); font-size: var(--t-petit); font-weight: 500; line-height: 1.3; border: 1px solid var(--tag-contour); }
+  button.tag { cursor: pointer; min-height: 32px; }
+  .tag.accent { background: var(--accent-doux); color: var(--accent-fort); border-color: transparent; }
+  .tag[aria-pressed="true"] { background: var(--tag-actif-fond); color: var(--tag-actif-texte); border-color: transparent; font-weight: 600; }
+  .tag.ok { background: var(--ok-doux); color: var(--ok); }
+  .tag.alerte { background: var(--alerte-doux); color: var(--alerte); }
+  .tag.ko { background: var(--ko-doux); color: var(--ko); }
+  .tag.info { background: var(--info-doux); color: var(--info); }
+
+  /* ================= Fenêtre =================
+     <dialog class="fenetre"><header><h3>Titre</h3><button class="btn discret icone-seule" data-fermer>…</button></header>…</dialog>
+     Téléphone : monte du bas. PC : au centre. Ouverture/fermeture : ds.fenetre.ouvrir(el) / fermer(el). */
+  dialog.fenetre {
+    position: fixed; inset: auto 0 0 0; z-index: var(--z-fenetre);
+    width: 100%; max-width: 100%; max-height: 90dvh; margin: 0;
+    padding: var(--e-5) var(--e-4) calc(var(--sur-bas) + var(--e-5));
+    border: 0; border-radius: var(--rayon-fenetre) var(--rayon-fenetre) 0 0;
+    background: var(--fenetre-fond); color: var(--texte);
+    box-shadow: var(--ombre-2), 0 0 0 1px var(--contour-ombre);
+    overflow-y: auto; overscroll-behavior: contain;
+  }
+  dialog.fenetre[open] { display: flex; flex-direction: column; gap: var(--e-4); animation: ds-monte var(--duree-longue) var(--courbe); }
+  dialog.fenetre::before { content: ""; align-self: center; width: 40px; height: 5px; border-radius: 99px; background: var(--bord); margin-top: calc(-1 * var(--e-3)); }
+  dialog.fenetre::backdrop { background: var(--voile); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+  dialog.fenetre > header { display: flex; align-items: center; justify-content: space-between; gap: var(--e-3); }
+  dialog.fenetre > footer { display: flex; flex-wrap: wrap; gap: var(--e-2); justify-content: flex-end; }
+  dialog.fenetre.ferme { animation: ds-descend var(--duree) ease-in forwards; }
+  @keyframes ds-monte { from { transform: translateY(100%); } }
+  @keyframes ds-descend { to { transform: translateY(100%); } }
+  @media (min-width: 600px) {
+    dialog.fenetre { inset: 0; margin: auto; width: min(560px, calc(100% - 48px)); height: fit-content; max-height: 85vh; padding: var(--e-5); border-radius: var(--rayon-fenetre); }
+    dialog.fenetre::before { display: none; }
+    dialog.fenetre[open] { animation-name: ds-apparait; }
+    dialog.fenetre.ferme { animation-name: ds-disparait; }
+    @keyframes ds-apparait { from { opacity: 0; transform: scale(.96); } }
+    @keyframes ds-disparait { to { opacity: 0; transform: scale(.96); } }
+  }
+
+  /* Quoi de neuf : une fenêtre avec une liste de nouveautés */
+  .nouveautes { list-style: none; padding: 0; display: flex; flex-direction: column; gap: var(--e-3); }
+  .nouveautes li { display: flex; gap: var(--e-3); align-items: flex-start; }
+  .nouveautes li .icone { color: var(--accent); margin-top: 2px; }
+
+  /* ================= Toasts (messages courts en bas) =================
+     ds.toast("Séance enregistrée", { annuler: () => … }) */
+  .toasts {
+    position: fixed; z-index: var(--z-toast);
+    left: 0; right: 0; bottom: calc(var(--sur-bas) + 96px);
+    display: flex; flex-direction: column; align-items: center; gap: var(--e-2);
+    padding: 0 var(--e-4); pointer-events: none;
+  }
+  .toast {
+    pointer-events: auto;
+    display: flex; align-items: center; gap: var(--e-3);
+    max-width: 480px; width: max-content; min-height: 48px;
+    padding: 6px 6px 6px var(--e-4);
+    border-radius: 16px;
+    background: var(--toast-fond); color: var(--toast-texte);
+    box-shadow: var(--ombre-2), 0 0 0 1px var(--contour-ombre);
+    font-size: var(--t-petit); font-weight: 500;
+    animation: ds-toast var(--duree-longue) var(--courbe);
+  }
+  .toast:not(:has(button)) { padding-right: var(--e-4); }
+  .toast button { min-height: 36px; padding: 0 var(--e-3); border: 0; border-radius: 10px; background: color-mix(in srgb, var(--toast-texte) 12%, transparent); color: inherit; font-weight: 600; }
+  .toast.ko { background: var(--ko); color: #fff; }
+  .toast.sortie { opacity: 0; transform: translateY(8px); transition: opacity var(--duree), transform var(--duree); }
+  @keyframes ds-toast { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+  @media (min-width: 900px) { .toasts { bottom: var(--e-5); } }
+
+  /* ================= Progression ================= */
+  .progression { height: 8px; border-radius: 99px; background: var(--carte-2); overflow: hidden; }
+  .progression > span { display: block; height: 100%; width: var(--valeur, 0%); border-radius: inherit; background: var(--second); transition: width var(--duree-longue) var(--courbe); }
+  .progression.accent > span { background: var(--accent); }
+  .progression.fine { height: 4px; }
+
+  /* Anneau : <div class="anneau" style="--valeur: 72"><span>72 %</span></div> */
+  .anneau {
+    --taille: 96px; --epaisseur: 9px;
+    width: var(--taille); aspect-ratio: 1; flex: none;
+    display: grid; place-items: center; border-radius: 50%;
+    background:
+      radial-gradient(closest-side, var(--carte) calc(100% - var(--epaisseur)), transparent calc(100% - var(--epaisseur) + 1px)),
+      conic-gradient(var(--second) calc(var(--valeur, 0) * 1%), var(--carte-2) 0);
+    font-weight: 700; font-variant-numeric: tabular-nums;
+  }
+  .anneau.accent { background:
+      radial-gradient(closest-side, var(--carte) calc(100% - var(--epaisseur)), transparent calc(100% - var(--epaisseur) + 1px)),
+      conic-gradient(var(--accent) calc(var(--valeur, 0) * 1%), var(--carte-2) 0); }
+  .anneau.petit { --taille: 56px; --epaisseur: 6px; font-size: var(--t-legende); }
+
+  /* ================= Tuiles de statistiques (.stats / .stat) =================
+     <div class="stat"><small>Séances</small><strong>12</strong><span class="evolution hausse">+3 cette semaine</span></div> */
+  .stats { display: grid; gap: var(--e-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+  .stat { background: var(--carte); border: 1px solid var(--carte-contour); border-radius: var(--rayon); padding: var(--e-4); display: flex; flex-direction: column; gap: 2px; box-shadow: var(--carte-ombre); }
+  .stat small { font-size: var(--t-petit); color: var(--doux); font-weight: 500; }
+  .stat strong { font-family: var(--police-titre); font-size: var(--t-titre-2); font-weight: var(--graisse-titre); line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .evolution { font-size: var(--t-legende); color: var(--doux); font-weight: 600; }
+  .evolution.hausse { color: var(--ok); }
+  .evolution.baisse { color: var(--ko); }
+
+  /* ================= Écran vide ================= */
+  .etat-vide { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--e-3); padding: var(--e-7) var(--e-4); color: var(--doux); }
+  .etat-vide > .icone { width: 48px; height: 48px; stroke-width: 1.5; color: var(--accent); padding: 10px; box-sizing: content-box; border-radius: 50%; background: var(--accent-doux); }
+  .etat-vide strong { color: var(--texte); font-size: var(--t-grand); }
+  .etat-vide p { max-width: 36ch; }
+
+  /* ================= Squelette de chargement =================
+     <div class="squelette" style="height: 80px"></div>  |  <span class="squelette ligne"></span> */
+  .squelette {
+    display: block; border-radius: var(--rayon-champ);
+    background: linear-gradient(90deg, var(--carte-2) 25%, color-mix(in oklab, var(--carte-2), var(--fond) 55%) 50%, var(--carte-2) 75%);
+    background-size: 200% 100%;
+    animation: ds-reflet 1.4s linear infinite;
+  }
+  .squelette.ligne { height: 1em; width: 70%; border-radius: 6px; }
+  .squelette.ligne.courte { width: 40%; }
+  .squelette.rond { border-radius: 50%; aspect-ratio: 1; }
+}
