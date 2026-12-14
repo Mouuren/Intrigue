@@ -282,7 +282,7 @@ p.code { font-size: 2rem; font-weight: 800; letter-spacing: .12em; user-select: 
 nav button { padding-left: 11px; padding-right: 11px; }
 nav { max-width: 500px; }
 @media (max-width: 440px) { nav { left: 8px; right: 8px; } nav button { padding-left: 8px; padding-right: 8px; font-size: .78rem; } }
-@media (min-width: 700px) { #mangas, #bilan { max-width: 900px; margin: 0 auto; } .tuiles { grid-template-columns: repeat(4, 1fr); } dialog .casting .rail { margin: 0 -32px; padding: 0 32px 6px; } #go-bilan { width: max-content; margin: 10px auto 0; padding: 12px 28px; } }
+@media (min-width: 700px) { #bilan { max-width: 900px; margin: 0 auto; } .tuiles { grid-template-columns: repeat(4, 1fr); } dialog .casting .rail { margin: 0 -32px; padding: 0 32px 6px; } #go-bilan { width: max-content; margin: 10px auto 0; padding: 12px 28px; } }
 @media (min-width: 1000px) { nav { width: max-content; } #go-bilan { margin-left: 40px; } }
 dialog > button.lien { position: static; width: auto; height: auto; margin: 8px 0 0; }
 dialog > button.rapide { position: static; height: auto; margin: 18px 0 0; padding: 12px 20px; }

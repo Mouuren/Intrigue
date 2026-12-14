@@ -16,15 +16,38 @@ function touch(m) {
 async function callProxy(body) {
   if (!db || !user) throw new Error('Connecte-toi dans Réglages pour chercher un manga.');
   const { data, error } = await db.functions.invoke('mangas', { body });
-  if (error) throw new Error('MangaUpdates indisponible (la fonction « mangas » est-elle déployée ?).');
+  if (error) throw new Error(await proxyProblem(error));
   return data;
+}
+
+// la cause réelle, pour savoir quoi corriger
+async function proxyProblem(error) {
+  const res = error.context;
+  if (!res?.status) return 'Aucune réponse de la fonction « mangas » : vérifie son nom exact et qu\'elle est déployée.';
+  const body = await res.json().catch(() => ({}));
+  if (res.status === 404) return 'Fonction « mangas » introuvable : vérifie son nom exact dans Supabase.';
+  if (res.status === 401) return body.erreur ? 'Session expirée : déconnecte-toi puis reconnecte-toi dans Réglages.'
+    : 'Accès refusé : désactive « Verify JWT » sur la fonction « mangas ».';
+  return `Erreur ${res.status} : ${body.detail || body.erreur || body.message || 'voir les logs de la fonction « mangas »'}`;
+}
+
+// l'image en grand ; la miniature si elle n'existe pas, puis le titre
+function coverImg(m, fallback) {
+  const small = coverUrl(m);
+  const img = el('img', { alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' });
+  img.onerror = () => {
+    if (img.src !== small) img.src = small;
+    else if (fallback) img.replaceWith(fallback);
+  };
+  img.src = small.replace('/image/thumb/', '/image/');
+  return img;
 }
 
 function cover(m) {
   const frame = el('div', { className: 'poster' });
   const name = el('span', { className: 'sans-image', textContent: m.title });
   // image refusée : on affiche le titre
-  if (coverUrl(m)) frame.append(el('img', { src: coverUrl(m), alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', onerror: e => e.target.replaceWith(name) }));
+  if (coverUrl(m)) frame.append(coverImg(m, name));
   else frame.append(name);
   return frame;
 }
@@ -111,7 +134,7 @@ async function searchMangas(query) {
     const { results } = await callProxy({ search: query });
     box.replaceChildren(...results.map(r => el('div', { className: 'sortie', onclick: () => addManga({
       id: r.id, source: 'mu', title: r.title, cover: r.cover }) },
-      coverUrl(r) ? el('img', { src: coverUrl(r), alt: '', referrerPolicy: 'no-referrer' }) : el('span', { className: 'mini' }),
+      coverUrl(r) ? coverImg(r) : el('span', { className: 'mini' }),
       el('div', {}, el('b', { textContent: r.title }),
         el('small', { textContent: [r.type, r.year].filter(Boolean).join(' · ') })))));
     if (!results.length) box.append(el('p', { textContent: 'Rien trouvé : ajoute-le à la main.' }));

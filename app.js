@@ -996,7 +996,7 @@ async function renderWeek() {
     const name = new Date(date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
     return el('div', { className: date === today() ? 'jour aujourdhui' : 'jour' }, el('h3', { textContent: name }),
       ...found.map(({ i, label, complete, manga }) => el('div', { className: complete ? 'sortie complete' : 'sortie', onclick: () => manga ? openManga(manga.id) : openSheet(i.type, i.id) },
-        manga && coverUrl(manga) ? el('img', { src: coverUrl(manga), alt: '', referrerPolicy: 'no-referrer' }) : i.poster ? el('img', { src: IMG + 'w154' + i.poster, alt: '' }) : el('span', { className: 'mini' }),
+        manga && coverUrl(manga) ? coverImg(manga) : i.poster ? el('img', { src: IMG + 'w154' + i.poster, alt: '' }) : el('span', { className: 'mini' }),
         el('div', {}, ...(complete ? [el('span', { className: 'entiere', textContent: 'Saison complète' })] : []),
           el('b', { textContent: i.title }), el('small', { textContent: label })))));
   }));

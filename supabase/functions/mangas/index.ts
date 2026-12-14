@@ -16,7 +16,7 @@ async function mu(path, body) {
     headers: { 'Content-Type': 'application/json', 'User-Agent': 'Intrigue/1.0 (suivi personnel)' },
     body: body && JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`MangaUpdates ${res.status} sur ${path}`);
+  if (!res.ok) throw new Error(`MangaUpdates ${res.status} sur ${path} : ${(await res.text()).slice(0, 200)}`);
   return res.json();
 }
 
@@ -85,6 +85,6 @@ Deno.serve(async (req) => {
     return json({ erreur: 'Demande inconnue' }, 400);
   } catch (e) {
     console.error(e.message);
-    return json({ erreur: 'MangaUpdates indisponible' }, 502);
+    return json({ erreur: 'MangaUpdates indisponible', detail: e.message }, 502);
   }
 });
