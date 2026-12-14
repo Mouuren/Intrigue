@@ -13,11 +13,17 @@ const newest = (a = {}, b = {}) => {
 };
 
 // version la plus récente de chaque titre ; à égalité, on réunit les visionnages
+// ce qui vient de TMDB (le reste, ce sont mes choix)
+const INFOS = ['title', 'poster', 'backdrop', 'genres', 'lang', 'collection', 'overview', 'keywords', 'runtime', 'aired', 'seasons', 'ended', 'next', 'checked'];
 function merge(remote) {
   extra.gone = newest(extra.gone, remote.extra?.gone);
   extra.hidden = newest(extra.hidden, remote.extra?.hidden);
   for (const [k, theirs] of Object.entries(remote.lib || {})) {
     const mine = lib[k];
+    if (mine && (theirs.checked || 0) > (mine.checked || 0))
+      for (const f of INFOS) if (theirs[f] !== undefined) mine[f] = theirs[f];
+    else if (mine && (mine.checked || 0) > (theirs.checked || 0))
+      for (const f of INFOS) if (mine[f] !== undefined) theirs[f] = mine[f];
     if (!mine) lib[k] = theirs;
     else if ((theirs.updated || 0) > (mine.updated || 0)) {
       delete mine.rating; delete mine.status; delete mine.muted; delete mine.rewatch; delete mine.favs; delete mine.spoil; delete mine.note; delete mine.notes;

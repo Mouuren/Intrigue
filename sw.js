@@ -1,6 +1,6 @@
 // Hors ligne : réseau d'abord (code et données à jour), cache en secours ; affiches : cache d'abord.
 // Supabase n'est jamais mis en cache.
-const APP = 'intrigue-app-v12', IMAGES = 'intrigue-images';
+const APP = 'intrigue-app-v13', IMAGES = 'intrigue-images', DATA = 'intrigue-donnees';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'sync.js', 'rappels.js', 'decouverte.js', 'extras.js', 'mangas.js', 'duo.js', 'manifest.json', 'icon.png',
   'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js'];
@@ -12,7 +12,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys
-    .filter(k => k.startsWith('intrigue-') && k !== APP && k !== IMAGES).map(k => caches.delete(k)))));
+    .filter(k => k.startsWith('intrigue-') && k !== APP && k !== IMAGES && k !== DATA).map(k => caches.delete(k)))));
   self.clients.claim();
 });
 

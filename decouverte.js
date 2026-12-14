@@ -3,10 +3,12 @@
 // ---------- parce que tu as aimé… ----------
 let becauseCache;
 async function becauseRows() {
-  // deux titres notés 4 ou 5 étoiles, différents à chaque ouverture
-  const liked = shuffle(Object.values(lib).filter(i => i.rating >= 8)).slice(0, 2);
+  // deux titres notés 4 ou 5 étoiles, différents chaque jour
+  const all = Object.values(lib).filter(i => i.rating >= 8);
+  const start = Math.floor(Date.now() / 864e5);
+  const liked = [...new Set([0, 1].map(n => all[(start * 2 + n) % all.length]))].filter(Boolean);
   const rows = await Promise.all(liked.map(async i => {
-    const { results } = await tmdb(`/${i.type}/${i.id}/recommendations`).catch(() => ({ results: [] }));
+    const { results } = await cached(`/${i.type}/${i.id}/recommendations`, {}, 7 * 864e5).catch(() => ({ results: [] }));
     const found = results.filter(r => r.poster_path && !lib[i.type + ':' + r.id] && !extra.hidden[i.type + ':' + r.id]);
     return found.length >= 3 ? [`Parce que tu as aimé ${i.title}`, found.map(r => fromTmdb(r, i.type))] : null;
   }));
@@ -21,7 +23,7 @@ async function myPlatforms() {
   const recent = Object.values(lib).filter(i => i.last).sort((a, b) => b.last - a.last).slice(0, 30);
   const count = new Map();
   await each(recent, async i => {
-    const data = await tmdb(`/${i.type}/${i.id}/watch/providers`).catch(() => null);
+    const data = await cached(`/${i.type}/${i.id}/watch/providers`, {}, 7 * 864e5).catch(() => null);
     for (const p of data?.results?.FR?.flatrate || []) {
       if (/with ads|channel/i.test(p.provider_name)) continue;
       const found = count.get(p.provider_id) || { id: p.provider_id, name: p.provider_name, n: 0 };
@@ -41,7 +43,7 @@ async function platformRows() {
   const query = field => ({ watch_region: 'FR', with_watch_providers: platforms.map(p => p.id).join('|'),
     with_watch_monetization_types: 'flatrate', sort_by: 'popularity.desc', [field + '.gte']: since, [field + '.lte']: today() });
   const [tv, movie] = await Promise.all([['tv', 'first_air_date'], ['movie', 'primary_release_date']].map(async ([type, field]) =>
-    ((await tmdb('/discover/' + type, query(field)).catch(() => null))?.results || [])
+    ((await cached('/discover/' + type, query(field)).catch(() => null))?.results || [])
       .filter(r => r.poster_path && !lib[type + ':' + r.id] && !extra.hidden[type + ':' + r.id]).map(r => [r, type])));
   // une série, un film, une série…
   const mixed = Array.from({ length: Math.max(tv.length, movie.length) }, (_, n) => [tv[n], movie[n]]).flat().filter(Boolean);

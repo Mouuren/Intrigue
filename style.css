@@ -300,3 +300,6 @@ dialog > button.rapide { position: static; height: auto; margin: 18px 0 0; paddi
 @media (min-width: 700px) { .outils { max-width: 640px; } }
 .tuiles .tuile:last-child:nth-child(odd) { grid-column: 1 / -1; }
 @media (min-width: 700px) { .tuiles { grid-template-columns: repeat(5, 1fr); } .tuiles .tuile:last-child:nth-child(odd) { grid-column: auto; } }
+
+/* personne invitée : seulement la liste à deux */
+.invite nav, .invite header div, .invite #shelves { display: none; }

@@ -1,33 +1,14 @@
--- Liste "à deux" d'Intrigue. À exécuter une fois dans Supabase > SQL Editor.
+-- Liste "à deux" d'Intrigue : un lien secret, sans compte pour la personne invitée.
+-- À exécuter dans Supabase > SQL Editor. Remplace l'ancienne version
+-- (réexécuter ce fichier vide la liste à deux).
+drop function if exists public.intrigue_rejoindre(text);
+drop table if exists public.intrigue_duo_titres;
+drop table if exists public.intrigue_duo;
+
 create table public.intrigue_duo (
-  id uuid primary key default gen_random_uuid(),
-  code text unique not null default upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10)),
-  a uuid not null default auth.uid() references auth.users on delete cascade,
-  b uuid references auth.users on delete cascade
+  token uuid primary key default gen_random_uuid(),
+  owner uuid not null unique references auth.users on delete cascade
 );
-alter table public.intrigue_duo enable row level security;
-create policy "voir son duo" on public.intrigue_duo for select to authenticated using (auth.uid() in (a, b));
-create policy "créer une invitation" on public.intrigue_duo for insert to authenticated with check (a = auth.uid() and b is null);
-create policy "quitter son duo" on public.intrigue_duo for delete to authenticated using (auth.uid() in (a, b));
-revoke all on public.intrigue_duo from anon, authenticated;
-grant select, delete on public.intrigue_duo to authenticated;
-grant insert (id) on public.intrigue_duo to authenticated;
-
--- rejoindre avec un code : une seule personne, jamais soi-même
-create function public.intrigue_rejoindre(p_code text) returns uuid
-language plpgsql security definer set search_path = '' as $$
-declare found_id uuid;
-begin
-  if auth.uid() is null then raise exception 'Non connecté'; end if;
-  update public.intrigue_duo set b = auth.uid()
-    where code = upper(trim(p_code)) and b is null and a <> auth.uid()
-    returning id into found_id;
-  if found_id is null then raise exception 'Code invalide'; end if;
-  return found_id;
-end $$;
-revoke execute on function public.intrigue_rejoindre(text) from public, anon;
-grant execute on function public.intrigue_rejoindre(text) to authenticated;
-
 create table public.intrigue_duo_titres (
   duo uuid not null references public.intrigue_duo on delete cascade,
   type text not null check (type in ('tv', 'movie')),
@@ -39,9 +20,63 @@ create table public.intrigue_duo_titres (
   vu boolean not null default false,
   primary key (duo, type, ref)
 );
+
+-- aucun accès direct aux tables : tout passe par les fonctions ci-dessous
+alter table public.intrigue_duo enable row level security;
 alter table public.intrigue_duo_titres enable row level security;
-create policy "titres de mon duo" on public.intrigue_duo_titres for all to authenticated
-  using (exists (select 1 from public.intrigue_duo d where d.id = duo and auth.uid() in (d.a, d.b)))
-  with check (exists (select 1 from public.intrigue_duo d where d.id = duo and auth.uid() in (d.a, d.b)));
-revoke all on public.intrigue_duo_titres from anon, authenticated;
-grant select, insert, update, delete on public.intrigue_duo_titres to authenticated;
+revoke all on public.intrigue_duo, public.intrigue_duo_titres from anon, authenticated;
+
+-- mon lien (créé à la demande), réservé à un compte connecté
+create or replace function public.intrigue_duo_lien(p_creer boolean default false) returns uuid
+language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then return null; end if;
+  if p_creer then
+    insert into public.intrigue_duo (owner) values (auth.uid()) on conflict (owner) do nothing;
+  end if;
+  return (select token from public.intrigue_duo where owner = auth.uid());
+end $$;
+
+-- couper le lien et vider la liste
+create or replace function public.intrigue_duo_fermer() returns void
+language sql security definer set search_path = '' as $$
+  delete from public.intrigue_duo where owner = auth.uid();
+$$;
+
+-- lire et modifier la liste : il faut connaître le code du lien
+create or replace function public.intrigue_duo_liste(
+  p_token uuid, p_action text default '', p_type text default null, p_ref integer default null,
+  p_oui boolean default true, p_titre text default null, p_affiche text default null
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare moi boolean; -- vrai pour la personne qui a créé le lien
+begin
+  select coalesce(owner = auth.uid(), false) into moi from public.intrigue_duo where token = p_token;
+  if not found then raise exception 'Lien invalide'; end if;
+
+  if p_action = 'ajouter' then
+    if (select count(*) from public.intrigue_duo_titres where duo = p_token) >= 500 then
+      raise exception 'Liste pleine';
+    end if;
+    insert into public.intrigue_duo_titres as t (duo, type, ref, title, poster, veut_a, veut_b)
+      values (p_token, p_type, p_ref, p_titre, p_affiche, moi, not moi)
+      on conflict (duo, type, ref) do update set veut_a = t.veut_a or moi, veut_b = t.veut_b or not moi;
+  elsif p_action = 'envie' then
+    update public.intrigue_duo_titres set
+      veut_a = case when moi then p_oui else veut_a end,
+      veut_b = case when moi then veut_b else p_oui end
+      where duo = p_token and type = p_type and ref = p_ref;
+  elsif p_action = 'vu' then
+    update public.intrigue_duo_titres set vu = p_oui where duo = p_token and type = p_type and ref = p_ref;
+  elsif p_action = 'retirer' then
+    delete from public.intrigue_duo_titres where duo = p_token and type = p_type and ref = p_ref;
+  end if;
+
+  return jsonb_build_object('moi', moi, 'titres', coalesce(
+    (select jsonb_agg(to_jsonb(t) - 'duo') from public.intrigue_duo_titres t where duo = p_token), '[]'::jsonb));
+end $$;
+
+revoke execute on function public.intrigue_duo_lien(boolean), public.intrigue_duo_fermer() from public, anon;
+grant execute on function public.intrigue_duo_lien(boolean), public.intrigue_duo_fermer() to authenticated;
+revoke execute on function public.intrigue_duo_liste(uuid, text, text, integer, boolean, text, text) from public;
+grant execute on function public.intrigue_duo_liste(uuid, text, text, integer, boolean, text, text) to anon, authenticated;

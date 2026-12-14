@@ -162,10 +162,18 @@ function fill(item, d) {
   item.checked = Date.now();
 }
 
-async function refresh() {
-  const old = Object.values(lib).filter(i => !i.checked || i.overview === undefined || (i.type === 'movie' && i.collection === undefined) || (i.type === 'tv' && !i.seasons) || Date.now() - i.checked > 12 * 3600e3);
+const incomplete = i => !i.checked || i.overview === undefined || (i.type === 'movie' && i.collection === undefined) || (i.type === 'tv' && !i.seasons);
+// série terminée ou film déjà sorti : une fois par mois suffit
+const settled = i => i.type === 'tv' ? i.ended : Boolean(i.next) && i.next.date < today();
+let refreshing;
+const refresh = () => refreshing ||= updateTitles().finally(() => { refreshing = null; });
+
+async function updateTitles() {
+  const old = Object.values(lib).filter(i => incomplete(i) || Date.now() - i.checked > (settled(i) ? 30 * 864e5 : 12 * 3600e3));
+  const firstLoad = old.filter(incomplete).length;
   let done = 0;
   await each(navigator.onLine ? old : [], async item => {
+    const fresh = incomplete(item);
     try {
       fill(item, await tmdb(`/${item.type}/${item.id}`, { append_to_response: 'keywords' }));
     } catch (e) {
@@ -174,10 +182,11 @@ async function refresh() {
       if (!e.message.includes('404')) throw e;
       item.checked = Date.now();
     }
-    status(`Mise à jour ${++done}/${old.length}`);
+    if (fresh) status(`Premier chargement ${++done}/${firstLoad}`);
   });
   if (old.length && navigator.onLine) save();
   status('');
+  return navigator.onLine ? old.length : 0;
 }
 
 // ---------- cartes ----------
@@ -247,14 +256,36 @@ const catchUp = i => {
 };
 
 // ---------- marquer un épisode ----------
+// réponses gardées sur l'appareil : redemandées à TMDB seulement quand elles sont trop vieilles
+async function cached(path, params = {}, maxAge = 12 * 3600e3) {
+  if (!window.caches) return tmdb(path, params);
+  const k = 'https://intrigue.invalid' + path + '?' + new URLSearchParams(params);
+  const box = await caches.open('intrigue-donnees');
+  const hit = await box.match(k);
+  if (hit && Date.now() - hit.headers.get('x-date') < maxAge) return hit.json();
+  try {
+    const data = await tmdb(path, params);
+    box.put(k, new Response(JSON.stringify(data), { headers: { 'x-date': Date.now() } })).catch(() => {});
+    return data;
+  } catch (e) {
+    if (hit) return hit.json(); // hors ligne : la dernière version connue
+    throw e;
+  }
+}
+
 const SHEET = { append_to_response: 'watch/providers,keywords,videos,credits,aggregate_credits', include_video_language: 'fr,en,null' };
 // gardée en mémoire 1 h pour ne pas la redemander à chaque retour à l'accueil
 const seasonCache = {};
 function season(id, n) {
   const k = id + '/' + n;
   if (!(Date.now() - seasonCache[k]?.time < 3600e3))
-    seasonCache[k] = { time: Date.now(), data: tmdb(`/tv/${id}/season/${n}`).catch(e => { delete seasonCache[k]; throw e; }) };
+    seasonCache[k] = { time: Date.now(), data: cached(`/tv/${id}/season/${n}`, {}, seasonAge(id, n)).catch(e => { delete seasonCache[k]; throw e; }) };
   return seasonCache[k].data;
+}
+// une saison finie ne bouge presque plus ; la saison en cours est revue deux fois par jour
+function seasonAge(id, n) {
+  const i = lib['tv:' + id];
+  return i && (i.ended || n < i.aired?.[0]) ? 30 * 864e5 : 12 * 3600e3;
 }
 
 // titre masqué : final ou mi-saison pas encore vu, ou tout ce qui n'est pas vu si la série est protégée
@@ -340,7 +371,7 @@ function keepOffline(shows) {
   if (!navigator.onLine || !navigator.serviceWorker?.controller) return;
   each(shows.filter(i => !kept.has(i.id)), async i => {
     kept.add(i.id);
-    await tmdb(`/tv/${i.id}`, SHEET).catch(() => kept.delete(i.id));
+    await cached(`/tv/${i.id}`, SHEET, 864e5).catch(() => kept.delete(i.id));
   });
 }
 
@@ -368,7 +399,7 @@ async function renderHome() {
     ['Films à voir', items.filter(i => state(i) === 'Film à voir').map(i => mine(i, ''))]
   ];
   if (localStorage.getItem('key')) {
-    trending ||= (await tmdb('/trending/all/week').catch(() => null))?.results.filter(r => r.media_type !== 'person');
+    trending ||= (await cached('/trending/all/week').catch(() => null))?.results.filter(r => r.media_type !== 'person');
     if (trending) rows.push(['Tendances de la semaine', trending.map(r => fromTmdb(r))]);
   }
 
@@ -619,7 +650,7 @@ function pickLists(type, d) {
 // ---------- fiche ----------
 async function openSheet(type, id) {
   try {
-    const d = await tmdb(`/${type}/${id}`, SHEET);
+    const d = await cached(`/${type}/${id}`, SHEET, 0); // à jour, ou la copie gardée hors ligne
     const k = type + ':' + id;
     if (lib[k]) { fill(lib[k], d); save(); }
     drawDetail(type, d);
@@ -743,7 +774,7 @@ function drawDetail(type, d) {
   }
 
   const box = $('#detail');
-  if (typeof duo !== 'undefined' && duo?.b) main.append(button('👥 Proposer à deux', () => duoAdd(type, d)));
+  if (typeof duo !== 'undefined' && duo) main.append(button('👥 Proposer à deux', () => duoAdd(type, d)));
   box.replaceChildren(
     button('✕', () => box.close(), 'fermer'),
     ...(d.backdrop_path ? [el('img', { className: 'banniere', src: IMG + 'w780' + d.backdrop_path, alt: '' })] : []),
@@ -1095,6 +1126,14 @@ async function propose() {
   }
 }
 
+// l'écran s'affiche avec ce qu'on a déjà, puis se redessine si des titres ont été mis à jour
+async function showFresh(tab, render) {
+  if (Object.values(lib).some(incomplete)) await refresh();
+  await render();
+  refresh().then(n => n && location.hash === '#' + tab && !$('#detail').open ? render() : null)
+    .catch(e => status(e.message));
+}
+
 async function go(tab) {
   if (!['home', 'explore', 'library', 'soon', 'tonight', 'settings', 'all', 'mangas', 'bilan'].includes(tab))
     tab = localStorage.getItem('key') ? 'home' : 'settings';
@@ -1104,13 +1143,10 @@ async function go(tab) {
   status('');
   $('#streak').textContent = '🔥 ' + streak();
   try {
-    if (tab === 'home') { await refresh(); await renderHome(); }
+    if (tab === 'home') await showFresh(tab, renderHome);
     if (tab === 'explore') await renderExplore();
     if (tab === 'library') renderLibrary();
-    if (tab === 'soon') {
-      await refresh();
-      await renderWeek();
-    }
+    if (tab === 'soon') await showFresh(tab, renderWeek);
     if (tab === 'tonight') renderTonight();
     if (tab === 'mangas') await showMangas();
     if (tab === 'bilan') await renderBilan();
