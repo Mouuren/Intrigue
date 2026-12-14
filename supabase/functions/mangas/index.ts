@@ -28,12 +28,13 @@ const card = ({ record: r }) => ({ id: String(r.series_id), title: text(r.title)
 const ADULT = ['Adult', 'Hentai', 'Smut'];
 
 // catalogue : par popularité, note ou genre
-async function browse({ orderby, genre }, page) {
+async function browse({ orderby, genre, type }, page) {
   const { results } = await mu('/series/search', {
     perpage: 24,
     page: Math.min(Math.max(Number(page) || 1, 1), 50),
-    orderby: ['month1_pos', 'rating'].includes(orderby) ? orderby : 'month1_pos',
+    orderby: ['month1_pos', 'list_reading', 'rating'].includes(orderby) ? orderby : 'month1_pos',
     genre: genre ? [String(genre).slice(0, 30)] : undefined,
+    type: ['Manga', 'Manhwa', 'Manhua'].includes(type) ? [type] : undefined,
     exclude_genre: ADULT,
   });
   return results.map(card);
