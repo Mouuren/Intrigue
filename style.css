@@ -196,3 +196,36 @@ dialog .ep .masque { color: var(--accent); }
 #settings #push button { margin: 0 8px 8px 0; }
 .annonces + .options { margin-top: 12px; }
 #settings h3 { margin-top: 22px; }
+
+/* ---------- téléphone : la barre du bas suffit ---------- */
+@media (max-width: 699px) { #menu { display: none !important; } }
+
+/* ---------- ordinateur ---------- */
+@media (min-width: 700px) {
+  #tonight, #settings { max-width: 680px; margin: 0 auto; }
+  #week { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); align-items: start; }
+  #week > :not(.jour) { grid-column: 1 / -1; }
+  #search, #newlist, #newsmart { max-width: 640px; }
+  #go-tonight { width: max-content; margin: 6px auto 0; padding: 16px 32px; }
+  dialog { width: min(760px, calc(100% - 40px)); padding: 0 32px 32px; }
+  .banniere { width: calc(100% + 64px); margin: 0 -32px; aspect-ratio: 16/9; }
+  dialog .saga .rail { margin: 0 -32px; padding: 0 32px 6px; }
+}
+@media (min-width: 1000px) {
+  main, header { max-width: 1280px; }
+  main { padding-bottom: 60px; }
+  header { padding-top: 18px; }
+  nav { top: 18px; bottom: auto; width: 460px; }
+  .hero { height: min(68vh, 640px); align-items: flex-start; padding: 0 40px 32px; text-align: left; }
+  .hero > div { max-width: 640px; }
+  .hero::after { background: linear-gradient(90deg, rgba(7, 8, 13, .85), transparent 65%), linear-gradient(transparent 45%, var(--fond)); }
+  .hero .actions { justify-content: flex-start; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+  .rail .card { width: 190px; }
+  dialog .saga .card { width: 130px; }
+  #go-tonight { margin-left: 40px; }
+  #toast { bottom: 24px; }
+}
+.sortie.complete { box-shadow: inset 0 0 0 2px var(--accent); }
+.entiere { display: inline-block; margin-bottom: 4px; padding: 2px 10px; border-radius: 99px; background: var(--accent); color: #111; font-size: .72rem; font-weight: 800; }
+.sortie b { display: block; }

@@ -964,7 +964,14 @@ async function renderWeek() {
     if (i.next && i.next.date > to && week >= 0) return;
     for (const n of numbers) {
       const data = await season(i.id, n).catch(() => null);
-      for (const e of data?.episodes || [])
+      const episodes = data?.episodes || [];
+      // saison sortie d'un coup : une seule ligne
+      const date = episodes[0]?.air_date;
+      if (episodes.length > 1 && episodes.every(e => e.air_date === date)) {
+        if (date >= from && date <= to) out.push({ i, date, label: `Saison ${n} · ${episodes.length} épisodes`, complete: true });
+        continue;
+      }
+      for (const e of episodes)
         if (e.air_date >= from && e.air_date <= to) out.push({ i, date: e.air_date, label: `S${n} E${e.episode_number} · ${epName(i, `${n}x${e.episode_number}`, e)}` });
     }
   });
@@ -975,9 +982,10 @@ async function renderWeek() {
     if (!found.length) return '';
     const name = new Date(date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
     return el('div', { className: date === today() ? 'jour aujourdhui' : 'jour' }, el('h3', { textContent: name }),
-      ...found.map(({ i, label }) => el('div', { className: 'sortie', onclick: () => openSheet(i.type, i.id) },
+      ...found.map(({ i, label, complete }) => el('div', { className: complete ? 'sortie complete' : 'sortie', onclick: () => openSheet(i.type, i.id) },
         i.poster ? el('img', { src: IMG + 'w154' + i.poster, alt: '' }) : el('span', { className: 'mini' }),
-        el('div', {}, el('b', { textContent: i.title }), el('small', { textContent: label })))));
+        el('div', {}, ...(complete ? [el('span', { className: 'entiere', textContent: 'Saison complète' })] : []),
+          el('b', { textContent: i.title }), el('small', { textContent: label })))));
   }));
   if (!out.length) $('#week').replaceChildren(el('p', { id: 'week-empty', textContent: 'Aucune sortie de ta liste cette semaine-là.' }));
 }
