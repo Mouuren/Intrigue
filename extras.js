@@ -204,3 +204,89 @@ document.addEventListener('mousedown', e => {
   if (innerWidth >= 700 && [document.documentElement, document.body, $('main')].includes(e.target)) leaveTonight();
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#ask').open && !$('#detail').open) leaveTonight(); });
+
+// ---------- calendrier de la streak : une case par jour, plus foncée avec les heures ----------
+// les épisodes cochés sans date ne sont pas comptés
+function watchDays() {
+  const days = {};
+  for (const i of Object.values(lib))
+    for (const [code, plays] of Object.entries(i.watched))
+      for (const t of plays.filter(Boolean)) {
+        const d = days[day(t)] ||= { minutes: 0, titles: new Map() };
+        d.minutes += i.runtime || 40;
+        d.titles.set(i, [...(d.titles.get(i) || []), code]);
+      }
+  return days;
+}
+const heatLevel = minutes => !minutes ? 0 : minutes < 60 ? 1 : minutes < 120 ? 2 : minutes < 240 ? 3 : 4;
+
+function bestStreak(dates) {
+  let best = 0, run = 0, previous;
+  for (const date of [...dates].sort()) {
+    run = previous && daysUntilFrom(previous, date) === 1 ? run + 1 : 1;
+    best = Math.max(best, run);
+    previous = date;
+  }
+  return best;
+}
+const daysUntilFrom = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5);
+
+function drawHeat(year) {
+  const box = $('#heat'), days = watchDays();
+  const thisYear = new Date().getFullYear();
+  const years = [...new Set([thisYear, ...Object.keys(days).map(d => +d.slice(0, 4))])].sort((a, b) => b - a);
+  const mine = Object.keys(days).filter(d => d.startsWith(year + '-'));
+  const total = mine.reduce((sum, d) => sum + days[d].minutes, 0);
+
+  const select = el('select', { ariaLabel: 'Année', onchange: () => drawHeat(+select.value) },
+    ...years.map(y => el('option', { value: y, textContent: y })));
+  select.value = year;
+
+  const detail = el('div', { className: 'jour-detail' }, el('p', { textContent: 'Touche un jour pour voir ce que tu as regardé.' }));
+  const show = date => {
+    const d = days[date];
+    detail.replaceChildren(
+      el('h3', { textContent: `${frDate(date)} · ${d ? duration(d.minutes) : 'rien'}` }),
+      ...[...d?.titles || []].map(([i, codes]) => button(
+        `${i.title} · ${i.type === 'movie' ? 'film' : codes.length > 3 ? codes.length + ' épisodes' : codes.map(c => 'S' + c.replace('x', ' E')).join(', ')}`,
+        () => { box.close(); openSheet(i.type, i.id); }, 'favori')));
+  };
+
+  // colonnes = semaines, lignes = lundi à dimanche
+  const grid = el('div', { className: 'chaleur' });
+  const first = new Date(year, 0, 1, 12);
+  for (let blank = (first.getDay() + 6) % 7; blank > 0; blank--) grid.append(el('span'));
+  const months = [];
+  let column = (first.getDay() + 6) % 7;
+  for (const date = first; date.getFullYear() === year && day(date) <= today(); date.setDate(date.getDate() + 1), column++) {
+    const k = day(date), minutes = days[k]?.minutes || 0;
+    if (date.getDate() === 1) months.push([Math.floor(column / 7), date.toLocaleDateString('fr-FR', { month: 'short' })]);
+    const cell = el('button', { type: 'button', className: 'n' + heatLevel(minutes), ariaLabel: `${frDate(k)} : ${minutes ? duration(minutes) : 'rien'}` });
+    cell.onclick = () => {
+      grid.querySelector('.choisi')?.classList.remove('choisi');
+      cell.classList.add('choisi');
+      show(k);
+    };
+    grid.append(cell);
+  }
+  const labels = el('div', { className: 'heat-mois' }, ...months.map(([week, name]) => {
+    const label = el('span', { textContent: name });
+    label.style.gridColumnStart = week + 1;
+    return label;
+  }));
+  const scroller = el('div', { className: 'chaleur-defile' }, labels, grid);
+
+  box.replaceChildren(
+    button('✕', () => box.close(), 'fermer'),
+    el('p', { className: 'titre-heat', textContent: `🔥 ${streak()} jour${streak() > 1 ? 's' : ''} d'affilée` }),
+    el('p', { textContent: `En ${year} : ${mine.length} jour${mine.length > 1 ? 's' : ''} · ${duration(total)} · record ${bestStreak(mine)} j` }),
+    select, scroller,
+    el('div', { className: 'legende' }, ...['Rien', '< 1 h', '1–2 h', '2–4 h', '4 h et +'].map((text, n) =>
+      el('span', {}, el('i', { className: 'n' + n }), el('small', { textContent: text })))),
+    detail);
+  if (!box.open) box.showModal();
+  // on arrive sur les semaines les plus récentes
+  scroller.scrollLeft = scroller.scrollWidth;
+}
+$('#streak').onclick = () => drawHeat(new Date().getFullYear());
+$('#heat').onclick = e => { if (e.target === $('#heat')) $('#heat').close(); };

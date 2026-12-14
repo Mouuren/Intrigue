@@ -18,6 +18,7 @@ const INFOS = ['title', 'poster', 'backdrop', 'genres', 'lang', 'collection', 'o
 function merge(remote) {
   extra.gone = newest(extra.gone, remote.extra?.gone);
   extra.hidden = newest(extra.hidden, remote.extra?.hidden);
+  if ((remote.extra?.home?.updated || 0) > (extra.home?.updated || 0)) extra.home = remote.extra.home;
   for (const [k, theirs] of Object.entries(remote.lib || {})) {
     const mine = lib[k];
     if (mine && (theirs.checked || 0) > (mine.checked || 0))
@@ -26,7 +27,7 @@ function merge(remote) {
       for (const f of INFOS) if (mine[f] !== undefined) theirs[f] = mine[f];
     if (!mine) lib[k] = theirs;
     else if ((theirs.updated || 0) > (mine.updated || 0)) {
-      delete mine.rating; delete mine.status; delete mine.muted; delete mine.rewatch; delete mine.favs; delete mine.spoil; delete mine.note; delete mine.notes;
+      delete mine.rating; delete mine.status; delete mine.muted; delete mine.rewatch; delete mine.favs; delete mine.spoil; delete mine.note; delete mine.notes; delete mine.resumed; delete mine.myPoster; delete mine.myBackdrop;
       Object.assign(mine, theirs);
     } else if ((theirs.updated || 0) === (mine.updated || 0)) {
       for (const [code, plays] of Object.entries(theirs.watched))
@@ -36,7 +37,7 @@ function merge(remote) {
       mine.muted ??= theirs.muted;
       mine.rewatch ??= theirs.rewatch;
       mine.favs ??= theirs.favs;
-      mine.spoil ??= theirs.spoil;
+      mine.spoil ??= theirs.spoil; mine.resumed ??= theirs.resumed; mine.myPoster ??= theirs.myPoster; mine.myBackdrop ??= theirs.myBackdrop;
       mine.note ??= theirs.note;
       mine.notes ??= theirs.notes;
     }
@@ -61,7 +62,7 @@ async function pushPull() {
   const { data: row, error } = await db.from('intrigue').select('data').maybeSingle();
   if (error) throw error;
 
-  const snapshot = () => JSON.stringify([signatures(), extra.hidden, extra.lists, extra.mangas, localStorage.getItem('key')]);
+  const snapshot = () => JSON.stringify([signatures(), extra.hidden, extra.lists, extra.mangas, extra.home, localStorage.getItem('key')]);
   const before = snapshot();
   if (row) {
     merge(row.data);

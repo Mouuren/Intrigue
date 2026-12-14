@@ -2,6 +2,7 @@
 -- À exécuter dans Supabase > SQL Editor. Remplace l'ancienne version
 -- (réexécuter ce fichier vide la liste à deux).
 drop function if exists public.intrigue_rejoindre(text);
+drop function if exists public.intrigue_duo_liste(uuid, text, text, integer, boolean, text, text);
 drop table if exists public.intrigue_duo_titres;
 drop table if exists public.intrigue_duo;
 
@@ -15,8 +16,11 @@ create table public.intrigue_duo_titres (
   ref integer not null,
   title text not null check (length(title) <= 300),
   poster text check (length(poster) <= 100),
-  veut_a boolean not null default false,
-  veut_b boolean not null default false,
+  info text check (length(info) <= 120),
+  resume text check (length(resume) <= 500),
+  -- vide : pas encore choisi ; vrai : envie ; faux : passé
+  veut_a boolean,
+  veut_b boolean,
   vu boolean not null default false,
   primary key (duo, type, ref)
 );
@@ -46,7 +50,8 @@ $$;
 -- lire et modifier la liste : il faut connaître le code du lien
 create or replace function public.intrigue_duo_liste(
   p_token uuid, p_action text default '', p_type text default null, p_ref integer default null,
-  p_oui boolean default true, p_titre text default null, p_affiche text default null
+  p_oui boolean default true, p_titre text default null, p_affiche text default null,
+  p_cartes jsonb default null
 ) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare moi boolean; -- vrai pour la personne qui a créé le lien
@@ -59,8 +64,21 @@ begin
       raise exception 'Liste pleine';
     end if;
     insert into public.intrigue_duo_titres as t (duo, type, ref, title, poster, veut_a, veut_b)
-      values (p_token, p_type, p_ref, p_titre, p_affiche, moi, not moi)
-      on conflict (duo, type, ref) do update set veut_a = t.veut_a or moi, veut_b = t.veut_b or not moi;
+      values (p_token, p_type, p_ref, p_titre, p_affiche,
+        case when moi then true end, case when not moi then true end)
+      on conflict (duo, type, ref) do update set
+        veut_a = case when moi then true else t.veut_a end, veut_b = case when moi then t.veut_b else true end;
+  elsif p_action = 'paquet' then
+    -- les titres que vous avez passés tous les deux laissent la place
+    delete from public.intrigue_duo_titres where duo = p_token and veut_a is false and veut_b is false;
+    if jsonb_array_length(p_cartes) > 40
+      or (select count(*) from public.intrigue_duo_titres where duo = p_token) >= 500 then
+      raise exception 'Liste pleine';
+    end if;
+    insert into public.intrigue_duo_titres (duo, type, ref, title, poster, info, resume)
+      select p_token, c.type, c.ref, c.title, c.poster, c.info, c.resume
+      from jsonb_to_recordset(p_cartes) as c(type text, ref integer, title text, poster text, info text, resume text)
+      on conflict (duo, type, ref) do nothing;
   elsif p_action = 'envie' then
     update public.intrigue_duo_titres set
       veut_a = case when moi then p_oui else veut_a end,
@@ -78,5 +96,5 @@ end $$;
 
 revoke execute on function public.intrigue_duo_lien(boolean), public.intrigue_duo_fermer() from public, anon;
 grant execute on function public.intrigue_duo_lien(boolean), public.intrigue_duo_fermer() to authenticated;
-revoke execute on function public.intrigue_duo_liste(uuid, text, text, integer, boolean, text, text) from public;
-grant execute on function public.intrigue_duo_liste(uuid, text, text, integer, boolean, text, text) to anon, authenticated;
+revoke execute on function public.intrigue_duo_liste(uuid, text, text, integer, boolean, text, text, jsonb) from public;
+grant execute on function public.intrigue_duo_liste(uuid, text, text, integer, boolean, text, text, jsonb) to anon, authenticated;

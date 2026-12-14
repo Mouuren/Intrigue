@@ -10,7 +10,7 @@ let lib = migrate(JSON.parse(localStorage.getItem('lib') || '{}'));
 // gone : titres retirés ; hidden : recommandations refusées ; lists : listes perso
 const extra = { gone: {}, hidden: {}, lists: {}, mangas: {}, ...JSON.parse(localStorage.getItem('extra') || '{}') };
 const signatures = () => Object.fromEntries(Object.entries(lib)
-  .map(([k, i]) => [k, JSON.stringify([i.watched, i.rating, i.status, i.muted, i.rewatch, i.favs, i.spoil, i.note, i.notes])]));
+  .map(([k, i]) => [k, JSON.stringify([i.watched, i.rating, i.status, i.muted, i.rewatch, i.favs, i.spoil, i.note, i.notes, i.resumed, i.myPoster, i.myBackdrop])]));
 let known = signatures();
 
 function store() {
@@ -192,6 +192,7 @@ async function updateTitles() {
 // ---------- cartes ----------
 function card(type, id, title, poster, info = '', badge) {
   const frame = el('div', { className: 'poster' });
+  poster = lib[type + ':' + id]?.myPoster || poster;
   if (poster) frame.append(el('img', { src: IMG + 'w342' + poster, alt: '', loading: 'lazy' }));
   else frame.append(el('span', { className: 'sans-image', textContent: title }));
   if (badge) frame.append(el('span', { className: 'badge', textContent: badge }));
@@ -243,6 +244,54 @@ function progress(i) {
 // épisodes diffusés pas encore vus, et le temps que ça représente
 function left(i) {
   return (i.seasons || []).reduce((sum, [n, count]) => sum + Math.max(0, airedIn(i, n, count) - seenIn(i, n)), 0);
+}
+
+// ---------- à reprendre : des épisodes en attente, rien vu depuis 3 mois ----------
+// une nouvelle saison jamais commencée reste dans « À continuer »
+const freshSeason = i => i.aired && !seenIn(i, i.aired[0]) && left(i) === airedIn(i, i.aired[0], Infinity);
+const dropped = i => i.type === 'tv' && state(i) === 'En cours' && !freshSeason(i) && !comeback(i)
+  && Date.now() - Math.max(i.last || 0, i.resumed || 0) > 90 * 864e5;
+
+// ---------- plan de rattrapage ----------
+const comeback = i => i.next && i.next.date > today() && /E1$/.test(i.next.label);
+const daysUntil = date => Math.round((new Date(date + 'T12:00') - new Date(today() + 'T12:00')) / 864e5);
+const episodes = n => `${n} épisode${n > 1 ? 's' : ''}`;
+// au rythme qui permet d'être à jour la veille de la reprise
+function pace(i) {
+  const rest = left(i), days = daysUntil(i.next.date);
+  if (rest > days) return `${episodes(Math.ceil(rest / days))} par soir`;
+  const gap = Math.floor(days / rest);
+  return gap < 2 ? '1 épisode par soir' : `1 épisode tous les ${gap} jours`;
+}
+function planLines(i) {
+  const rest = left(i);
+  if (!rest || !['En cours', 'À commencer'].includes(state(i))) return [];
+  const each_ = i.runtime || 40;
+  if (comeback(i)) {
+    const perDay = Math.max(1, Math.ceil(rest / daysUntil(i.next.date)));
+    return [`${i.next.label.replace(/ E1$/, '').replace('S', 'Saison ')} le ${frDate(i.next.date)}`,
+      `${episodes(rest)} à voir : ${pace(i)} (${duration(perDay * each_)} les soirs où tu regardes)`];
+  }
+  const end = perDay => frDate(day(Date.now() + (Math.ceil(rest / perDay) - 1) * 864e5));
+  // le nombre d'épisodes et la durée totale sont déjà affichés sur la fiche
+  return [...(rest > 1 ? [`1 par soir : fini le ${end(1)}`] : []), ...(rest > 3 ? [`2 par soir : fini le ${end(2)}`] : [])];
+}
+
+// carte « À reprendre ? » : reprendre ou abandonner en un geste
+function droppedCard(i) {
+  const months = i.last ? Math.floor((Date.now() - i.last) / 2.6e9) : 0;
+  const node = mine(i, months ? `Laissée il y a ${months} mois` : 'Laissée de côté');
+  const act = (change, message) => () => {
+    const before = [i.status, i.resumed];
+    change();
+    save();
+    refreshView();
+    toast(message, () => { [i.status, i.resumed] = before; save(); refreshView(); });
+  };
+  node.append(el('div', { className: 'reprise' },
+    button('▶ Reprendre', act(() => { i.resumed = Date.now(); }, `${i.title} revient dans « À continuer »`)),
+    button('Abandonner', act(() => { i.status = 'Abandonnée'; }, `${i.title} abandonnée`))));
+  return node;
 }
 
 function duration(minutes) {
@@ -320,12 +369,29 @@ async function mark(i, code) {
   if (catchAll) for (const c of missed) watch(i, c, i.rewatch ? now : 0);
   watch(i, code, now);
   save();
+  await rateIfFinished(i, code);
   const label = code === 'film' ? 'vu' : 'S' + code.replace('x', ' E') + ' vu';
   toast(again ? `${i.title} est de retour dans « À voir »` : `${i.title} · ${label}${catchAll ? ` (et ${missed.length} avant)` : ''}`, () => {
     const [watched, rewatch, status, last] = JSON.parse(before);
     Object.assign(i, { watched, rewatch: rewatch ?? undefined, status: status ?? undefined, last: last ?? undefined });
     save();
     refreshView();
+  });
+}
+
+// les étoiles sont proposées quand un film ou une saison vient d'être terminé, si le titre n'a pas de note
+async function rateIfFinished(i, code) {
+  const n = +code.split('x')[0];
+  const count = i.seasons?.find(s => s[0] === n)?.[1];
+  if (i.rating || code !== 'film' && !(count && seenIn(i, n) >= count)) return;
+  const box = $('#ask');
+  await new Promise(resolve => {
+    box.replaceChildren(
+      el('p', { textContent: code === 'film' ? `Tu as vu ${i.title}. Ta note ?` : `Saison ${n} de ${i.title} terminée. Ta note ?` }),
+      stars(0, value => { i.rating = value; save(); box.close(); }),
+      button('Plus tard', () => box.close()));
+    box.onclose = () => box.open || resolve();
+    box.showModal();
   });
 }
 
@@ -347,8 +413,9 @@ function plusButton(item, code) {
 // ---------- accueil ----------
 function hero({ item, code, label }) {
   const picture = el('picture');
-  if (item.backdrop) picture.append(el('source', { media: '(min-width: 700px)', srcset: IMG + 'w1280' + item.backdrop }));
-  if (item.poster) picture.append(el('img', { src: IMG + 'w780' + item.poster, alt: '' }));
+  const poster = item.myPoster || item.poster, backdrop = item.myBackdrop || item.backdrop;
+  if (backdrop) picture.append(el('source', { media: '(min-width: 700px)', srcset: IMG + 'w1280' + backdrop }));
+  if (poster) picture.append(el('img', { src: IMG + 'w780' + poster, alt: '' }));
   return el('div', { className: 'hero', onclick: () => openSheet('tv', item.id) }, picture,
     el('div', {},
       el('strong', { textContent: item.title }),
@@ -378,7 +445,7 @@ function keepOffline(shows) {
 async function renderHome() {
   const items = Object.values(lib);
   // les 30 séries regardées le plus récemment
-  const current = items.filter(i => i.type === 'tv' && state(i) === 'En cours')
+  const current = items.filter(i => i.type === 'tv' && state(i) === 'En cours' && !dropped(i))
     .sort((a, b) => (b.last || 0) - (a.last || 0)).slice(0, 30);
   const found = [];
   await each(current, async i => {
@@ -394,7 +461,10 @@ async function renderHome() {
       node.append(el('small', { className: 'reste', textContent: `${left(item)} restant${left(item) > 1 ? 's' : ''} · ${duration(left(item) * (item.runtime || 40))}` }));
       return node;
     })],
+    ['À rattraper avant la suite', items.filter(i => i.type === 'tv' && comeback(i) && planLines(i).length)
+      .sort((a, b) => a.next.date.localeCompare(b.next.date)).map(i => mine(i, `${pace(i)} · avant le ${frDate(i.next.date)}`, countdown(i.next.date)))],
     ['Bientôt', upcoming().map(soonCard)],
+    ['À reprendre ?', items.filter(dropped).sort((a, b) => (b.last || 0) - (a.last || 0)).map(droppedCard)],
     ['Pas encore commencées', items.filter(i => state(i) === 'À commencer').map(i => mine(i, ''))],
     ['Films à voir', items.filter(i => state(i) === 'Film à voir').map(i => mine(i, ''))]
   ];
@@ -407,6 +477,7 @@ async function renderHome() {
     el('h2', { textContent: 'Rien à rattraper' }),
     button('Chercher une série', () => go('explore'), 'primaire')));
   $('#rails').replaceChildren(...rows.filter(([, cards]) => cards.length).map(([title, cards]) => rail(title, cards)));
+  arrangeHome();
   keepOffline(current);
   discoveryRows().catch(() => {});
 }
@@ -503,7 +574,8 @@ let shelf = 'Mes titres', filter = 'Tout';
 const FILTERS = {
   Tout: () => true, Séries: i => i.type === 'tv', Films: i => i.type === 'movie',
   ...Object.fromEntries(['En cours', 'À commencer', 'À jour', 'Terminée', 'En pause', 'Abandonnée', 'Film à voir', 'Film vu']
-    .map(name => [name, i => state(i) === name]))
+    .map(name => [name, i => state(i) === name])),
+  'À reprendre': i => dropped(i)
 };
 
 const lists = () => Object.entries(extra.lists).filter(([, l]) => !l.deleted);
@@ -576,7 +648,7 @@ function renderLibrary() {
   if (shelf === 'À deux') return renderDuo();
 
   if (shelf === 'Mes titres') {
-    chips($('#filters'), Object.keys(FILTERS), filter, n => { filter = n; renderLibrary(); });
+    $('#lib-filter').value = filter;
     const found = libShown();
     $('#library-items').replaceChildren(...found.map(i => mine(i)));
     $('#lib-count').textContent = `${found.length} titre${found.length > 1 ? 's' : ''}`;
@@ -677,6 +749,18 @@ function seenText(plays) {
   return `vu ${date}${plays.length > 1 ? ` (${plays.length} fois)` : ''}`;
 }
 
+// la note de TMDB, sur 10, ramenée à 5 étoiles au demi près
+const outOfFive = score => Math.round(score) / 2;
+const frNumber = n => n.toLocaleString('fr-FR');
+function publicScore(d) {
+  const note = outOfFive(d.vote_average);
+  const row = el('span', { className: 'demi', textContent: '★★★★★' });
+  row.style.setProperty('--plein', note * 20 + '%');
+  row.ariaHidden = 'true';
+  return el('p', { className: 'public' }, el('span', { textContent: 'Public' }), row,
+    el('span', { textContent: `${frNumber(note)}/5 · ${frNumber(d.vote_count)} vote${d.vote_count > 1 ? 's' : ''} sur TMDB` }));
+}
+
 function stars(value, choose) {
   const filled = Math.round((value || 0) / 2);
   return el('div', { className: 'etoiles' }, ...[1, 2, 3, 4, 5].map(n => {
@@ -774,11 +858,17 @@ function drawDetail(type, d) {
   }
 
   const box = $('#detail');
+  const plan = type === 'tv' && item ? planLines(item) : [];
+  if (plan.length) main.append(el('div', { className: 'plan' }, el('b', { textContent: 'Plan de rattrapage' }),
+    ...plan.map(line => el('p', { textContent: line }))));
+  if (item) main.append(button('🖼 Changer l\'image', () => pickImages(type, d)));
   if (typeof duo !== 'undefined' && duo) main.append(button('👥 Proposer à deux', () => duoAdd(type, d)));
   box.replaceChildren(
     button('✕', () => box.close(), 'fermer'),
-    ...(d.backdrop_path ? [el('img', { className: 'banniere', src: IMG + 'w780' + d.backdrop_path, alt: '' })] : []),
+    ...(item?.myBackdrop || d.backdrop_path ? [el('img', { className: 'banniere', src: IMG + 'w780' + (item?.myBackdrop || d.backdrop_path), alt: '' })] : []),
     el('h2', { textContent: d.name || d.title }),
+    ...(d.vote_count ? [publicScore(d)] : []),
+    el('p', { className: 'ma-note-titre', textContent: 'Ma note' }),
     stars(item?.rating, value => { follow().rating = value; update(); }),
     el('p', { textContent: d.overview || 'Pas de résumé.' }),
     providers(d),
@@ -826,7 +916,22 @@ function drawSeasons(box, d, follow) {
   const all = button('✓ Toute la saison', () => {});
   select.value = box.dataset.show == d.id ? box.dataset.season : seasons[0].season_number;
 
+  const bars = el('div', { className: 'progressions' });
+  function drawBars() {
+    const item = lib['tv:' + d.id];
+    bars.replaceChildren(...(item ? seasons : []).map(s => {
+      const total = s.episode_count, seen = Math.min(seenIn(item, s.season_number), total);
+      const track = el('span', { className: 'piste' }, el('i'));
+      track.firstChild.style.width = (total ? seen / total * 100 : 0) + '%';
+      const row = el('button', { type: 'button', className: s.season_number === +select.value ? 'choisie' : '',
+        onclick: () => { select.value = s.season_number; show(); } },
+        el('span', { textContent: s.name }), track, el('small', { textContent: seen === total && total ? '✓' : `${seen}/${total}` }));
+      return row;
+    }));
+  }
+
   async function show() {
+    drawBars();
     const n = +select.value;
     box.dataset.show = d.id;
     box.dataset.season = n;
@@ -835,11 +940,12 @@ function drawSeasons(box, d, follow) {
     const aired = episodes.filter(e => e.air_date && e.air_date <= today());
     const redraw = () => show();
 
-    all.onclick = () => {
+    all.onclick = async () => {
       const i = follow();
       // sans date, pour ne pas dater d'aujourd'hui d'anciens visionnages (sauf revisionnage)
       aired.forEach(e => done(i, `${n}x${e.episode_number}`) || watch(i, `${n}x${e.episode_number}`, i.rewatch ? Date.now() : 0));
       save();
+      if (aired.length) await rateIfFinished(i, `${n}x${aired[0].episode_number}`);
       drawDetail('tv', d);
     };
     list.replaceChildren(...episodes.map(e => {
@@ -895,8 +1001,40 @@ function drawSeasons(box, d, follow) {
   }
 
   select.onchange = show;
-  box.append(el('div', { className: 'saisons' }, select, all), list);
+  box.append(bars, el('div', { className: 'saisons' }, select, all), list);
   show();
+}
+
+// choisir une autre affiche ou bannière parmi celles de TMDB
+async function pickImages(type, d) {
+  const item = lib[type + ':' + d.id], box = $('#images');
+  let data;
+  try {
+    data = await cached(`/${type}/${d.id}/images`, { include_image_language: 'fr,en,null' }, 864e5);
+  } catch {
+    return toast('Images indisponibles pour le moment.');
+  }
+  const choose = (field, path) => {
+    if (path) item[field] = path;
+    else delete item[field];
+    save();
+    box.close();
+    drawDetail(type, d);
+    refreshView();
+  };
+  const grid = (title, images, field, size, current) => images.length ? [el('h3', { textContent: title }),
+    el('div', { className: field === 'myPoster' ? 'affiches' : 'bannieres' }, ...images.map((image, n) => {
+      const pick = el('button', { type: 'button', ariaLabel: `${title} ${n + 1}`, className: image.file_path === current ? 'actif' : '',
+        onclick: () => choose(field, image.file_path) }, el('img', { src: IMG + size + image.file_path, alt: '', loading: 'lazy' }));
+      return pick;
+    }))] : [];
+  box.replaceChildren(
+    button('✕', () => box.close(), 'fermer'),
+    el('p', { textContent: 'Choisir une image' }),
+    ...(item.myPoster || item.myBackdrop ? [button('Remettre les images d\'origine', () => { delete item.myPoster; choose('myBackdrop'); }, 'lien')] : []),
+    ...grid('Affiche', (data.posters || []).slice(0, 30), 'myPoster', 'w185', item.myPoster || item.poster),
+    ...grid('Bannière', (data.backdrops || []).slice(0, 18), 'myBackdrop', 'w300', item.myBackdrop || item.backdrop));
+  box.showModal();
 }
 
 function renderFavorites() {
@@ -1036,7 +1174,7 @@ async function renderWeek() {
     const name = new Date(date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
     return el('div', { className: date === today() ? 'jour aujourdhui' : 'jour' }, el('h3', { textContent: name }),
       ...found.map(({ i, label, complete, manga }) => el('div', { className: complete ? 'sortie complete' : 'sortie', onclick: () => manga ? openManga(manga.id) : openSheet(i.type, i.id) },
-        manga && coverUrl(manga) ? coverImg(manga) : i.poster ? el('img', { src: IMG + 'w154' + i.poster, alt: '' }) : el('span', { className: 'mini' }),
+        manga && coverUrl(manga) ? coverImg(manga) : i.poster ? el('img', { src: IMG + 'w154' + (i.myPoster || i.poster), alt: '' }) : el('span', { className: 'mini' }),
         el('div', {}, ...(complete ? [el('span', { className: 'entiere', textContent: 'Saison complète' })] : []),
           el('b', { textContent: i.title }), el('small', { textContent: label })))));
   }));

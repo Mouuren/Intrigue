@@ -22,9 +22,9 @@ async function loadDuo() {
   duo = token ? { token } : null;
 }
 
-const duoCall = (action = '', t = {}, yes = true) => db.rpc('intrigue_duo_liste',
+const duoCall = (action = '', t = {}, yes = true, cards = null) => db.rpc('intrigue_duo_liste',
   { p_token: duo.token, p_action: action, p_type: t.type ?? null, p_ref: t.ref ?? null, p_oui: yes,
-    p_titre: t.title ?? null, p_affiche: t.poster ?? null });
+    p_titre: t.title ?? null, p_affiche: t.poster ?? null, p_cartes: cards });
 
 async function duoAdd(type, d) {
   const { error } = await duoCall('ajouter', { type, ref: d.id, title: d.name || d.title, poster: d.poster_path });
@@ -35,6 +35,109 @@ async function duoWrite(action, t, yes) {
   const { error } = await duoCall(action, t, yes);
   if (error) status('Modification impossible : ' + error.message);
   renderDuo();
+}
+
+const deck = { type: 'movie', theme: 'Au hasard', open: false };
+
+// 20 titres du thème que je n'ai pas vus, pris au hasard parmi les plus populaires
+async function deckCards(known) {
+  const { type, theme } = deck;
+  const [, tv, movie] = CATEGORIES.find(c => c[0] === theme) || [];
+  const params = { sort_by: 'popularity.desc', 'vote_count.gte': 100 };
+  if (tv !== undefined) params.with_genres = type === 'tv' ? tv : movie;
+  if (theme === 'Animés') params.with_original_language = 'ja';
+  const path = '/discover/' + type;
+  const first = await tmdb(path, params);
+  const pages = shuffle([...Array(Math.min(first.total_pages || 1, 8)).keys()].map(n => n + 1)).slice(0, 3);
+  const results = (await Promise.all(pages.map(page => tmdb(path, { ...params, page })))).flatMap(r => r.results);
+  const fresh = results.filter(r => {
+    const i = lib[type + ':' + r.id];
+    return r.poster_path && !known.has(type + ':' + r.id) && !extra.hidden[type + ':' + r.id] && !(i && Object.keys(i.watched).length);
+  });
+  return shuffle([...new Map(fresh.map(r => [r.id, r])).values()]).slice(0, 20).map(r => ({
+    type, ref: r.id, title: (r.name || r.title).slice(0, 300), poster: r.poster_path,
+    info: [(r.first_air_date || r.release_date || '').slice(0, 4), type === 'tv' ? 'Série' : 'Film',
+      r.vote_average ? `★ ${frNumber(outOfFive(r.vote_average))}/5` : ''].filter(Boolean).join(' · '),
+    resume: (r.overview || '').slice(0, 450) }));
+}
+
+function deckForm(titles) {
+  const kinds = el('div', { className: 'chips' }), themes = el('div', { className: 'chips' });
+  const themesFor = () => ['Au hasard', ...CATEGORIES.filter(c => c[deck.type === 'tv' ? 1 : 2]).map(c => c[0])];
+  const draw = () => {
+    if (!themesFor().includes(deck.theme)) deck.theme = 'Au hasard';
+    chips(kinds, ['Film', 'Série'], deck.type === 'tv' ? 'Série' : 'Film', n => { deck.type = n === 'Série' ? 'tv' : 'movie'; draw(); });
+    chips(themes, themesFor(), deck.theme, n => { deck.theme = n; draw(); });
+  };
+  draw();
+  const go_ = button('Préparer 20 cartes', async () => {
+    go_.disabled = true;
+    try {
+      const cards = await deckCards(new Set(titles.map(t => t.type + ':' + t.ref)));
+      if (!cards.length) return toast('Rien de nouveau dans ce thème.');
+      const { error } = await duoCall('paquet', {}, true, cards);
+      if (error) throw error;
+      deck.open = false;
+      renderDuo();
+    } catch (e) {
+      status('Paquet impossible : ' + e.message);
+    } finally {
+      go_.disabled = false;
+    }
+  }, 'primaire');
+  return el('div', { className: 'paquet' }, kinds, themes, go_);
+}
+
+// une carte à la fois : glisser à droite (envie) ou à gauche (non)
+function swipeStack(pending, mine, other) {
+  const box = el('div', { className: 'swipe' });
+  let last; // pour revenir sur la dernière carte
+  const choose = async (t, yes) => {
+    t[mine] = yes;
+    last = t;
+    pending.shift();
+    draw();
+    const { error } = await duoCall('envie', t, yes);
+    if (error) return status('Choix non enregistré : ' + error.message);
+    // la liste des accords se met à jour
+    if (yes && t[other] || !pending.length) renderDuo();
+  };
+  const draw = () => {
+    const t = pending[0];
+    if (!t) return box.replaceChildren();
+    const card = el('div', { className: 'carte-swipe' },
+      t.poster ? el('img', { src: IMG + 'w500' + t.poster, alt: '', draggable: false }) : '',
+      el('div', {}, el('b', { textContent: t.title }), el('small', { textContent: t.info || '' }),
+        el('p', { textContent: t.resume || '' })));
+    let start = null, dx = 0;
+    const move = x => {
+      card.style.transform = x ? `translateX(${x}px) rotate(${x / 20}deg)` : '';
+      card.dataset.sens = x > 40 ? 'oui' : x < -40 ? 'non' : '';
+    };
+    card.onpointerdown = e => { start = e.clientX; card.setPointerCapture(e.pointerId); card.style.transition = 'none'; };
+    card.onpointermove = e => { if (start !== null) move(dx = e.clientX - start); };
+    card.onpointerup = card.onpointercancel = () => {
+      if (start === null) return;
+      start = null;
+      card.style.transition = '';
+      if (Math.abs(dx) > 90) choose(t, dx > 0);
+      else move(0);
+      dx = 0;
+    };
+    const previous = last;
+    box.replaceChildren(
+      el('p', { textContent: `${pending.length} carte${pending.length > 1 ? 's' : ''} à découvrir` }),
+      card,
+      el('div', { className: 'choix' },
+        button('✕', () => choose(t, false), 'non'),
+        ...(previous ? [button('↶', () => { previous[mine] = null; pending.unshift(previous); last = null; draw(); duoCall('envie', previous, null); })] : []),
+        button('♥', () => choose(t, true), 'oui')),
+      ...(localStorage.getItem('key') ? [button('Voir la fiche', () => openSheet(t.type, t.ref), 'lien')] : []));
+    box.querySelector('.non').ariaLabel = 'Passer';
+    box.querySelector('.oui').ariaLabel = 'J\'ai envie';
+  };
+  draw();
+  return box;
 }
 
 async function sendLink() {
@@ -80,27 +183,36 @@ async function renderDuo() {
     return say_('Ce lien n\'est plus valable.', ownAccount());
   }
   const mine = data.moi ? 'veut_a' : 'veut_b', other = data.moi ? 'veut_b' : 'veut_a';
-  const both = t => t.veut_a && t.veut_b && !t.vu;
-  const titles = data.titres.sort((a, b) => a.vu - b.vu || both(b) - both(a) || a.title.localeCompare(b.title));
+  const titles = data.titres;
+  // ordre mélangé mais stable : la carte du dessus ne change pas quand on revient sur l'appli
+  const rank = t => (t.ref * 7919) % 10007;
+  const pending = titles.filter(t => t[mine] === null && t[other] !== false && !t.vu).sort((a, b) => rank(a) - rank(b));
+  const matches = titles.filter(t => t.veut_a && t.veut_b).sort((a, b) => a.vu - b.vu || a.title.localeCompare(b.title));
+  const waiting = titles.filter(t => t[mine] && t[other] === null && !t.vu);
   // sans clé TMDB, pas de fiche
   const open = t => localStorage.getItem('key') && openSheet(t.type, t.ref);
-  const row = t => el('div', { className: both(t) ? 'sortie complete' : 'sortie', onclick: () => open(t) },
+  const row = t => el('div', { className: t.vu ? 'sortie' : 'sortie complete', onclick: () => open(t) },
     t.poster ? el('img', { src: IMG + 'w154' + t.poster, alt: '' }) : el('span', { className: 'mini' }),
     el('div', {},
       el('b', { textContent: t.title }),
-      el('small', { textContent: t.vu ? 'Vu ensemble' : both(t) ? 'Vous en avez envie tous les deux'
-        : t[other] ? 'L\'autre en a envie' : t[mine] ? 'Tu en as envie' : 'En attente' }),
+      el('small', { textContent: t.vu ? 'Vu ensemble' : t.info || '' }),
       el('div', { className: 'options' },
-        button(t[mine] ? '♥ J\'ai envie' : '♡ J\'ai envie', () => duoWrite('envie', t, !t[mine]), t[mine] ? 'actif' : ''),
         button(t.vu ? 'Pas vu' : '✓ Vu ensemble', () => duoWrite('vu', t, !t.vu)),
         button('✕', () => duoWrite('retirer', t)))));
-  const picks = titles.filter(both);
+  const picks = matches.filter(t => !t.vu);
+  // le formulaire des thèmes, déplié tant qu'il n'y a rien à faire
+  const form = !data.moi ? [] : deck.open || !titles.length ? [deckForm(titles)]
+    : [button('🃏 Nouveau paquet', () => { deck.open = true; renderDuo(); })];
   box.replaceChildren(
     ...(data.moi ? [button('🔗 Envoyer le lien', sendLink, 'primaire')] : []),
+    ...(matches.length ? [el('h3', { textContent: 'D\'accord tous les deux' })] : []),
     ...(picks.length > 1 && localStorage.getItem('key') ? [button('🎲 Choisir pour nous', () => open(picks[Math.floor(Math.random() * picks.length)]))] : []),
-    ...(titles.length ? titles.map(row)
-      : [el('p', { textContent: data.moi ? 'Liste vide. Ouvre une fiche, ou appuie longuement sur une affiche, puis « Proposer à deux ».'
-        : 'La liste est encore vide : les titres proposés apparaîtront ici.' })]),
+    ...matches.map(row),
+    ...form,
+    ...(pending.length ? [swipeStack(pending, mine, other)]
+      : [el('p', { textContent: !titles.length ? (data.moi ? 'Choisis un thème pour préparer les premières cartes.' : 'Pas encore de cartes : elles apparaîtront ici.')
+        : waiting.length ? 'Tu as tout vu. En attente des choix de l\'autre.' : 'Tu as tout vu. Place à un nouveau paquet.' })]),
+    ...(waiting.length ? [el('p', { textContent: `${waiting.length} de tes envies attendent son choix.` })] : []),
     button(data.moi ? 'Couper le lien' : 'Quitter la liste à deux', async () => {
       if (!await ask(data.moi ? 'Couper le lien ? La liste sera supprimée.' : 'Quitter la liste ?', 'Oui', 'Non')) return;
       if (data.moi) await db.rpc('intrigue_duo_fermer');

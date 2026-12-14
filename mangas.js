@@ -86,7 +86,7 @@ function mangaCard(m) {
 }
 
 function renderMangas() {
-  const views = { 'À lire': m => !m.status && (!latest(m) || toRead(m)), 'À jour': m => !m.status && latest(m) && !toRead(m),
+  const views = { 'À lire': m => !m.status && toRead(m) > 0, 'À jour': m => !m.status && latest(m) && !toRead(m),
     'En pause': m => m.status === 'En pause', 'Abandonnés': m => m.status === 'Abandonné', 'Terminés': m => m.status === 'Terminé', 'Tous': () => true };
   chips($('#manga-filters'), Object.keys(views), mangaFilter, n => { mangaFilter = n; renderMangas(); });
   const found = mangas().filter(views[mangaFilter]).sort((a, b) => a.title.localeCompare(b.title));

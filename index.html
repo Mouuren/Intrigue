@@ -16,7 +16,7 @@
   <header>
     <h1>Intrigue</h1>
     <div>
-      <span id="streak" title="Jours d'affilée"></span>
+      <button id="streak" type="button" title="Mes jours de visionnage"></button>
       <button data-tab="explore" aria-label="Chercher"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
       <button data-tab="settings" aria-label="Réglages"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
       <button id="menu" data-tab="home" aria-label="Accueil"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
@@ -34,7 +34,7 @@
   <p id="offline" hidden>Hors ligne : tes changements seront synchronisés au retour du réseau.</p>
   <p id="status"></p>
 
-  <section id="home"><div id="hero"></div><button id="go-tonight" data-tab="tonight">🌙 Je regarde quoi ce soir ?</button><button id="go-bilan" data-tab="bilan" hidden></button><div id="rails"></div></section>
+  <section id="home"><div id="hero"></div><button id="go-tonight" data-tab="tonight">🌙 Je regarde quoi ce soir ?</button><button id="go-bilan" data-tab="bilan" hidden></button><div id="rails"></div><button id="arrange" class="lien">⚙ Personnaliser l'accueil</button></section>
 
   <section id="explore">
     <form id="search">
@@ -50,8 +50,7 @@
   <section id="library"><h2>Ma liste</h2>
     <div id="shelves" class="chips"></div>
     <div id="titles">
-      <div id="filters" class="chips"></div>
-      <div class="outils"><input id="lib-search" type="search" placeholder="Chercher un titre"><select id="lib-sort" aria-label="Trier"></select></div>
+      <div class="outils"><input id="lib-search" type="search" placeholder="Chercher un titre"><select id="lib-filter" aria-label="Filtrer"></select><select id="lib-sort" aria-label="Trier"></select></div>
       <p id="lib-count"></p>
       <div id="library-items" class="grid"></div>
     </div>
@@ -146,6 +145,9 @@
 
   <dialog id="detail"></dialog>
   <dialog id="ask"></dialog>
+  <dialog id="rows"></dialog>
+  <dialog id="images"></dialog>
+  <dialog id="heat"></dialog>
   <div id="toast" hidden></div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>

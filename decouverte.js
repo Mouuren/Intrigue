@@ -50,6 +50,73 @@ async function platformRows() {
   return mixed.length ? [['Nouveautés sur ' + platforms.map(p => p.name).join(', '), mixed.map(([r, type]) => fromTmdb(r, type))]] : [];
 }
 
+// ---------- accueil à ma façon ----------
+const ROWS = ['À continuer', 'À rattraper avant la suite', 'Bientôt', 'À reprendre ?', 'Pas encore commencées', 'Films à voir',
+  'Finir tes sagas', 'Tendances de la semaine', 'Parce que tu as aimé…', 'Nouveautés sur tes plateformes'];
+const rowName = title => title.startsWith('Parce que') ? 'Parce que tu as aimé…'
+  : title.startsWith('Nouveautés') ? 'Nouveautés sur tes plateformes' : title;
+const rowOrder = () => {
+  const saved = (extra.home?.order || []).filter(n => ROWS.includes(n));
+  return [...saved, ...ROWS.filter(n => !saved.includes(n))];
+};
+
+function arrangeHome() {
+  const order = rowOrder(), hidden = extra.home?.hidden || [];
+  const key = node => rowName(node.querySelector('h2').textContent);
+  const nodes = [...$('#rails').children].sort((a, b) => order.indexOf(key(a)) - order.indexOf(key(b)));
+  for (const node of nodes) node.hidden = hidden.includes(key(node));
+  // on ne déplace que si l'ordre change, pour garder le défilement des rangées
+  if (nodes.some((node, n) => $('#rails').children[n] !== node)) $('#rails').append(...nodes);
+}
+
+function drawRowSettings() {
+  const box = $('#rows');
+  const order = rowOrder(), hidden = extra.home?.hidden || [];
+  const set = (newOrder, newHidden) => {
+    extra.home = { order: newOrder, hidden: newHidden, updated: Date.now() };
+    save();
+    arrangeHome();
+    drawRowSettings();
+  };
+  const move = (n, way) => () => {
+    const next = [...order];
+    [next[n], next[n + way]] = [next[n + way], next[n]];
+    set(next, hidden);
+  };
+  box.replaceChildren(el('p', { textContent: 'Mon accueil' }), ...order.map((name, n) => {
+    const off = hidden.includes(name);
+    const up = button('↑', move(n, -1), 'icone'), down = button('↓', move(n, 1), 'icone');
+    const show = button(off ? 'Masquée' : 'Affichée', () => set(order, off ? hidden.filter(h => h !== name) : [...hidden, name]), off ? 'option' : 'option actif');
+    up.disabled = n === 0;
+    down.disabled = n === order.length - 1;
+    up.ariaLabel = `Monter ${name}`;
+    down.ariaLabel = `Descendre ${name}`;
+    return el('div', { className: off ? 'rangee masquee' : 'rangee' }, el('span', { textContent: name }), up, down, show);
+  }), button('Terminé', () => box.close(), 'primaire'));
+}
+$('#arrange').onclick = () => { drawRowSettings(); $('#rows').showModal(); };
+$('#rows').onclick = e => { if (e.target === $('#rows')) $('#rows').close(); };
+
+// ---------- finir les sagas commencées ----------
+async function sagaRows() {
+  const seen = r => Boolean(lib['movie:' + r.id]?.watched.film);
+  const ids = [...new Set(Object.values(lib).filter(i => i.type === 'movie' && i.collection && i.watched.film).map(i => i.collection))];
+  const found = [];
+  await each(ids, async id => {
+    const data = await cached('/collection/' + id, {}, 7 * 864e5).catch(() => null);
+    const released = (data?.parts || []).filter(r => r.release_date && r.release_date <= today())
+      .sort((a, b) => a.release_date.localeCompare(b.release_date));
+    const missing = released.filter(r => !seen(r) && !extra.hidden['movie:' + r.id]);
+    if (!missing.length) return;
+    const done_ = released.filter(seen).length;
+    found.push({ ratio: done_ / released.length, name: data.name,
+      node: card('movie', missing[0].id, missing[0].title, missing[0].poster_path, `${data.name.replace(/ *[-(]? *(Saga|Collection)\)?$/i, '')} · ${done_}/${released.length} vus`) });
+  });
+  // les sagas les plus avancées d'abord
+  found.sort((a, b) => b.ratio - a.ratio || a.name.localeCompare(b.name));
+  return found.length ? [['Finir tes sagas', found.map(f => f.node)]] : [];
+}
+
 let homeTurn = 0;
 async function discoveryRows() {
   if (!localStorage.getItem('key') || !navigator.onLine) return;
@@ -57,15 +124,22 @@ async function discoveryRows() {
   // gardées une heure : l'accueil se redessine souvent
   if (!becauseCache || Date.now() - becauseCache.at > 3600e3)
     becauseCache = { at: Date.now(), rows: Promise.all([becauseRows(), platformRows()]).then(r => r.flat()) };
-  const rows = await becauseCache.rows.catch(() => { becauseCache = null; return []; });
+  const [sagas, rows] = await Promise.all([sagaRows(), becauseCache.rows.catch(() => { becauseCache = null; return []; })]);
   if (turn !== homeTurn) return;
   $('#rails').querySelectorAll('.decouverte').forEach(n => n.remove());
+  const trend = [...$('#rails').children].find(n => n.querySelector('h2')?.textContent === 'Tendances de la semaine');
+  for (const [title, cards] of sagas) {
+    const node = rail(title, cards);
+    node.classList.add('decouverte');
+    $('#rails').insertBefore(node, trend || null);
+  }
   for (const [title, cards] of rows) {
     // les cartes sont recopiées : un titre ajouté entre-temps disparaît au prochain tour
     const node = rail(title, cards.filter(c => !lib[c.dataset.k]));
     node.classList.add('decouverte');
     $('#rails').append(node);
   }
+  arrangeHome();
 }
 
 // ---------- chercher et trier dans Ma liste ----------
@@ -77,6 +151,8 @@ const libSorts = {
   'Presque finis': (a, b) => (state(a) === 'En cours' ? left(a) : 1e9) - (state(b) === 'En cours' ? left(b) : 1e9) || a.title.localeCompare(b.title)
 };
 $('#lib-sort').append(...Object.keys(libSorts).map(name => el('option', { textContent: name })));
+$('#lib-filter').append(...Object.keys(FILTERS).map(name => el('option', { value: name, textContent: name === 'Tout' ? 'Tous les titres' : name })));
+$('#lib-filter').onchange = () => { filter = $('#lib-filter').value; renderLibrary(); };
 const libShown = () => {
   const words = plain($('#lib-search').value.trim());
   return Object.values(lib).filter(FILTERS[filter]).filter(i => plain(i.title).includes(words))

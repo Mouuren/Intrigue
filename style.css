@@ -303,3 +303,100 @@ dialog > button.rapide { position: static; height: auto; margin: 18px 0 0; paddi
 
 /* personne invitée : seulement la liste à deux */
 .invite nav, .invite header div, .invite #shelves { display: none; }
+
+/* ---------- choix à deux ---------- */
+.paquet { margin: 6px 0 18px; }
+.paquet .chips { padding: 0 20px 10px; flex-wrap: wrap; }
+.paquet > button { margin: 4px 20px 0; }
+#duo h3 { padding: 22px 20px 10px; }
+.swipe { max-width: 340px; margin: 10px auto; padding: 0 20px; text-align: center; overflow-x: clip; }
+.swipe > p { padding: 0 0 8px; }
+.carte-swipe { overflow: hidden; border-radius: 22px; background: var(--carte); text-align: left; cursor: grab; touch-action: pan-y; user-select: none; transition: transform .2s; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+.carte-swipe img { display: block; width: 100%; aspect-ratio: 2 / 3; max-height: 48vh; object-fit: cover; pointer-events: none; }
+.carte-swipe > div { padding: 12px 16px 16px; }
+.carte-swipe b { display: block; font-size: 1.15rem; }
+.carte-swipe small { color: var(--accent); }
+.carte-swipe p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-top: 6px; padding: 0; font-size: .85rem; color: var(--doux); }
+.carte-swipe[data-sens=oui] { box-shadow: 0 0 0 3px #4fd18b; }
+.carte-swipe[data-sens=non] { box-shadow: 0 0 0 3px #ff5d6c; }
+.choix { display: flex; justify-content: center; align-items: center; gap: 22px; margin-top: 16px; }
+.choix button { width: 60px; height: 60px; padding: 0; border-radius: 50%; font-size: 1.4rem; }
+.choix button.oui { color: var(--accent); }
+.swipe > .lien { margin-top: 8px; }
+/* recherche sur sa ligne, filtre et tri côte à côte */
+.outils { flex-wrap: wrap; }
+.outils input { flex-basis: 100%; }
+.outils select { flex: 1; max-width: none; min-width: 0; }
+@media (min-width: 700px) { .outils input { flex-basis: 220px; } .outils select { flex: 0 0 auto; } }
+/* ---------- à reprendre et plan de rattrapage ---------- */
+.reprise { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.reprise button { min-height: 34px; padding: 6px 8px; font-size: .8rem; }
+.plan { width: 100%; padding: 14px 16px; border-radius: 16px; background: var(--carte); }
+.plan b { color: var(--accent); }
+.plan p { margin: 6px 0 0; font-size: .9rem; }
+#ask .etoiles { justify-content: center; margin: 4px 0; }
+
+/* ---------- accueil à ma façon, note du public ---------- */
+#rails > div[hidden] { display: none; }
+#arrange { display: block; margin: 20px auto 8px; }
+#rows { width: min(440px, calc(100% - 24px)); margin: auto; padding: 20px 16px; border-radius: 24px; background: var(--carte); }
+#rows > p { margin-bottom: 12px; color: #fff; font-weight: 600; font-size: 1.1rem; }
+.rangee { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.rangee span { flex: 1; font-size: .9rem; }
+.rangee.masquee span { color: var(--doux); text-decoration: line-through; }
+.rangee button { position: static; flex-shrink: 0; width: auto; height: auto; min-width: 36px; min-height: 36px; margin: 0; padding: 6px 10px; font-size: .8rem; }
+.rangee button:disabled { opacity: .3; }
+#rows > .primaire { position: static; width: 100%; height: auto; margin-top: 8px; padding: 12px; }
+.public { font-weight: 600; }
+.ma-note-titre { margin-bottom: -8px; font-size: .8rem; color: var(--doux); }
+.public { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .9rem; }
+.demi { font-size: 1.25rem; letter-spacing: 2px; line-height: 1; background: linear-gradient(90deg, var(--accent) var(--plein), rgba(255, 255, 255, .22) var(--plein)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* ---------- progression par saison ---------- */
+.progressions { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
+.progressions button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 4px 10px; border-radius: 10px; background: none; box-shadow: none; font-weight: 400; font-size: .85rem; text-align: left; }
+.progressions button.choisie { background: var(--carte); }
+.progressions button > span:first-child { flex: 0 0 34%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.progressions .piste { flex: 1; height: 6px; border-radius: 6px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.progressions .piste i { display: block; height: 100%; background: var(--accent); }
+.progressions small { flex: 0 0 48px; text-align: right; color: var(--doux); }
+
+/* ---------- choix d'image ---------- */
+#images { width: min(720px, calc(100% - 20px)); max-height: 85vh; margin: auto; padding: 20px 14px; border-radius: 24px; background: var(--carte); overflow-y: auto; }
+#images > p { color: #fff; font-weight: 600; font-size: 1.1rem; }
+#images h3 { margin: 16px 0 8px; }
+#images > .fermer { float: right; position: static; }
+.affiches, .bannieres { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.bannieres { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.affiches button, .bannieres button { padding: 0; min-height: 0; border-radius: 10px; overflow: hidden; background: none; box-shadow: none; }
+.affiches img, .bannieres img { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; }
+.bannieres img { aspect-ratio: 16 / 9; }
+.affiches button.actif, .bannieres button.actif { outline: 3px solid var(--accent); outline-offset: -3px; }
+
+/* ---------- calendrier de la streak ---------- */
+#streak { min-height: 0; border: 0; color: inherit; font: inherit; font-weight: 800; cursor: pointer; }
+#heat { width: min(900px, calc(100% - 20px)); max-height: 85vh; margin: auto; padding: 20px 14px; border-radius: 24px; background: var(--carte); overflow-y: auto; }
+#heat > .fermer { float: right; position: static; }
+#heat > p { margin-bottom: 8px; font-size: .9rem; }
+#heat > .titre-heat { color: #fff; font-weight: 800; font-size: 1.3rem; }
+#heat > select { display: block; margin-bottom: 14px; }
+.chaleur-defile { overflow-x: auto; padding: 2px 2px 8px; }
+.chaleur, .heat-mois { display: grid; grid-auto-flow: column; grid-auto-columns: 16px; gap: 4px; width: max-content; }
+.chaleur { grid-template-rows: repeat(7, 16px); }
+.heat-mois { margin-bottom: 4px; }
+.heat-mois span { grid-row: 1; font-size: .7rem; color: var(--doux); white-space: nowrap; }
+.chaleur button { width: 16px; height: 16px; min-height: 0; padding: 0; border: 0; border-radius: 4px; box-shadow: none; }
+.chaleur button.choisi { outline: 2px solid #fff; }
+.n0 { background: rgba(255, 255, 255, .08); }
+.n1 { background: rgba(255, 158, 109, .3); }
+.n2 { background: rgba(255, 158, 109, .55); }
+.n3 { background: rgba(255, 158, 109, .8); }
+.n4 { background: #ffc3a0; }
+.chaleur button.n0 { background: rgba(255, 255, 255, .08); }
+.chaleur button.n1 { background: rgba(255, 158, 109, .3); }
+.chaleur button.n2 { background: rgba(255, 158, 109, .55); }
+.chaleur button.n3 { background: rgba(255, 158, 109, .8); }
+.chaleur button.n4 { background: #ffc3a0; }
+.legende { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 14px; }
+.legende span { display: flex; align-items: center; gap: 5px; color: var(--doux); }
+.legende i { width: 12px; height: 12px; border-radius: 3px; }
